@@ -22,6 +22,7 @@ function Map:init()
     for event, gesture in pairs({MapPan="pan", MapPanRelease="pan_release", MapSwipe="swipe"}) do
         self.ges_events[event] = {GestureRange:new{ges=gesture, range=self.dimen}}
     end
+    self.theme = G_reader_settings:readSetting("storyatlas_map_theme") == "light" and "light" or "dark"
     self.zoom = 1
     self.enabled = self.enabled or {person=true, place=true, term=true}
     self:filterLinks()
@@ -42,14 +43,24 @@ function Map:filterLinks()
     self.pan_x, self.pan_y = 0, 0
 end
 
-local sky = BB.ColorRGB32(27, 36, 49, 255)
-local outline = BB.ColorRGB32(133, 152, 168, 255)
-local paper = BB.ColorRGB32(247, 244, 231, 255)
-local mist = BB.ColorRGB32(204, 218, 223, 255)
-local amber = BB.ColorRGB32(250, 200, 119, 255)
-local teal = BB.ColorRGB32(133, 221, 211, 255)
+local rgb = BB.ColorRGB32
+local palettes = {
+    dark = {
+        background=rgb(27,36,49,255), text=rgb(247,244,231,255),
+        muted=rgb(204,218,223,255), line=rgb(133,152,168,255),
+        markers={person=rgb(250,200,119,255), place=rgb(133,221,211,255), term=rgb(229,170,217,255)},
+    },
+    light = {
+        background=rgb(250,248,241,255), text=rgb(34,43,55,255),
+        muted=rgb(66,79,86,255), line=rgb(113,126,132,255),
+        markers={person=rgb(150,86,13,255), place=rgb(16,107,105,255), term=rgb(134,60,121,255)},
+    },
+}
 
 function Map:paintTo(bb, x, y)
+    local palette = palettes[self.theme]
+    local sky, paper = palette.background, palette.text
+    local outline, mist, colours = palette.line, palette.muted, palette.markers
     local w, h = self.dimen.w, self.dimen.h
     local floor = math.floor
     local rect = bb.paintRectRGB32 or bb.paintRect
@@ -67,7 +78,6 @@ function Map:paintTo(bb, x, y)
         t:paintTo(bb,left,top)
         t:free()
     end
-    local colours = {person=amber, place=teal, term=BB.ColorRGB32(229,170,217,255)}
     local function marker(kind, px, py, r, colour)
         px,py = x+floor(px),y+floor(py)
         if kind == "place" then
@@ -139,7 +149,9 @@ function Map:paintTo(bb, x, y)
     if count==0 then label("No visible connections",cx,h*.67,18,w*.9,mist) end
     rect(bb,x,y,w,floor(h*.20),sky)
     rect(bb,x,y+floor(h*.80),w,h-floor(h*.80),sky)
-    label("Story Atlas",cx,h*.045,26,w*.9,paper,true)
+    label("Story Atlas",cx,h*.045,26,w*.48,paper,true)
+    bb:paintBorder(x+floor(w*.76),y+floor(h*.018),floor(w*.22),floor(h*.055),1,outline,9)
+    label(self.theme=="dark" and "Light mode" or "Dark mode",w*.87,h*.046,14,w*.20,paper)
     label(self.scope or "Story so far",cx,h*.09,16,w*.9,mist)
     for i,category in ipairs(categories) do
         local px = w*(i-.5)/3
@@ -171,6 +183,12 @@ end
 function Map:onTapMap(_, ges)
     local x,y = ges.pos.x,ges.pos.y
     local w,h = self.dimen.w,self.dimen.h
+    if x>=w*.75 and y>=h*.012 and y<h*.08 then
+        self.theme = self.theme=="light" and "dark" or "light"
+        G_reader_settings:saveSetting("storyatlas_map_theme", self.theme)
+        UI:setDirty(self,"full")
+        return true
+    end
     if y>=h*.12 and y<=h*.196 then
         local category = categories[math.floor(x*3/w)+1]
         if category then
