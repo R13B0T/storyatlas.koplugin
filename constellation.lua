@@ -18,48 +18,69 @@ function Map:init()
     self.offset = 0
 end
 
+local sky = BB.ColorRGB32(27, 36, 49, 255)
+local outline = BB.ColorRGB32(133, 152, 168, 255)
+local paper = BB.ColorRGB32(247, 244, 231, 255)
+local mist = BB.ColorRGB32(204, 218, 223, 255)
+local amber = BB.ColorRGB32(250, 200, 119, 255)
+local teal = BB.ColorRGB32(133, 221, 211, 255)
+
 function Map:paintTo(bb, x, y)
     local w, h = self.dimen.w, self.dimen.h
-    local cx, cy = math.floor(w/2), math.floor(h/2)
+    local floor = math.floor
+    local cx, cy = floor(w/2), floor(h*.49)
     self.targets = {}
-    bb:paintRect(x, y, w, h, BB.COLOR_WHITE)
-    local function label(value, px, py, size, width)
-        local t = Text:new{text=value, face=Font:getFace("cfont",size), max_width=width}
+    bb:paintRect(x,y,w,h,sky)
+
+    local function label(value, px, py, size, width, colour, bold)
+        local t = Text:new{text=value, face=Font:getFace("cfont",size),
+            max_width=width, fgcolor=colour, bold=bold}
         local d = t:getSize()
-        local left, top = x+math.floor(px-d.w/2), y+math.floor(py-d.h/2)
-        bb:paintRect(left-3,top,d.w+6,d.h,BB.COLOR_WHITE)
+        local left, top = x+floor(px-d.w/2), y+floor(py-d.h/2)
+        bb:paintRect(left-3,top,d.w+6,d.h,sky)
         t:paintTo(bb,left,top)
         t:free()
     end
-    local function target(name, px, py, relation, action)
-        local above = py < cy
-        local direction = above and -1 or 1
-        table.insert(self.targets, {x=px, top=py-h*(above and .11 or .04),
-            bottom=py+h*(above and .04 or .11), action=action})
-        local place = self.nodes[name].kind == "place"
-        if place then bb:paintRect(x+px-7,y+py-7,15,15,BB.COLOR_BLACK)
-        else bb:paintCircle(x+px,y+py,8,BB.COLOR_BLACK) end
-        label(name,px,py+direction*math.floor(h*.04),20,w*.46)
-        if relation then label(relation,px,py+direction*math.floor(h*.085),14,w*.46) end
-    end
-    label("Story Atlas",cx,h*.07,23,w*.9)
-    for i = 1,4 do
-        local other = self.names[self.offset+i]
-        if other then
-            local px = math.floor(w*(i%2==1 and .25 or .75))
-            local py = math.floor(h*(i<=2 and .25 or .72))
-            local dx, dy = px-cx, py-cy
-            local steps = math.max(math.abs(dx), math.abs(dy))
-            for step = 0, steps do
-                bb:paintRect(x+cx+math.floor(dx*step/steps+.5),
-                    y+cy+math.floor(dy*step/steps+.5),2,2,BB.COLOR_DARK_GRAY)
-            end
-            target(other,px,py,self.nodes[self.name].links[other],function() self.follow(other) end)
+    local function marker(name, px, py, radius)
+        if self.nodes[name].kind == "place" then
+            bb:paintRoundedRect(x+px-radius,y+py-radius,2*radius,2*radius,teal,3)
+        else
+            bb:paintCircle(x+px,y+py,radius,amber)
         end
     end
-    target(self.name,cx,cy,nil,self.details)
-    label("Close",w*.2,h*.94,17,w*.35)
-    if #self.names>4 then label("More links",w*.8,h*.94,17,w*.35) end
+    label("Story Atlas",cx,h*.055,26,w*.9,paper,true)
+    label(self.scope or "Story so far",cx,h*.105,16,w*.9,mist)
+    bb:paintRect(x+floor(w*.08),y+floor(h*.145),floor(w*.84),1,outline)
+
+    local count = math.min(4,#self.names-self.offset)
+    for i=1,count do
+        local other = self.names[self.offset+i]
+        local upper = i<=2
+        local single = count==1 or (count==3 and i==3)
+        local px = single and cx or floor(w*(i%2==1 and .25 or .75))
+        local py = floor(h*(upper and .33 or .68))
+        local dx, dy = px-cx, py-cy
+        local steps = math.max(math.abs(dx),math.abs(dy))
+        for step=0,steps do
+            bb:paintRect(x+cx+floor(dx*step/steps+.5),y+cy+floor(dy*step/steps+.5),2,2,outline)
+        end
+        local direction = upper and -1 or 1
+        marker(other,px,py,9)
+        label(other,px,py+direction*h*.041,20,w*.46,paper,true)
+        label(self.nodes[self.name].links[other],px,py+direction*h*.08,14,w*.46,mist)
+        table.insert(self.targets,{x=px,top=py-h*(upper and .11 or .03),
+            bottom=py+h*(upper and .03 or .11),action=function() self.follow(other) end})
+    end
+    local radius = math.max(18,floor(math.min(w,h)*.03))
+    bb:paintCircle(x+cx,y+cy,radius,outline)
+    bb:paintCircle(x+cx,y+cy,radius-2,sky)
+    marker(self.name,cx,cy,floor(radius*.50))
+    label(self.name,cx,cy+h*.057,24,w*.78,paper,true)
+    table.insert(self.targets,{x=cx,top=cy-radius,bottom=cy+h*.09,action=self.details})
+    local footer = #self.names>4 and ("More links  "..(self.offset/4+1).."/"..math.ceil(#self.names/4)) or "Open card"
+    bb:paintRect(x+floor(w*.08),y+floor(h*.88),floor(w*.84),1,outline)
+    label("Close",w*.23,h*.94,18,w*.4,mist)
+    label(footer,w*.73,h*.94,18,w*.48,paper,true)
 end
 
 function Map:onTapMap(_, ges)
@@ -70,6 +91,9 @@ function Map:onTapMap(_, ges)
             self.offset = self.offset+4
             if self.offset>=#self.names then self.offset=0 end
             UI:setDirty(self,"ui")
+        else
+            UI:close(self)
+            self.details()
         end
         return true
     end

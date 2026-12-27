@@ -29,4 +29,8 @@ Facts unlock at the end of their source section. The default cut-off is the star
 
 ## Development
 
-Run the reveal tests from the repository root with lua tests/atlas.lua. Test on a spare copy of a short EPUB before starting a long book. Physical Kobo testing and a live provider run are pending. Recent-page and chapter filters are planned.
+Run the reveal tests from the repository root with lua tests/atlas.lua. Test on a spare copy of a short EPUB before starting a long book. Physical Kobo testing and a live provider run are pending. Recent pages shows sections revealed during the last five completed pages. This chapter uses the current EPUB contents heading. Both filter by the end of each saved section, including when a section straddles the start of the range.
+
+## Explore the map
+
+Choose **Explore recent pages**, **Explore this chapter** or **Explore story so far**. Use **People only** or **Places only** to narrow the list. Selecting a name still shows all its connections inside the chosen reading range. The large ring marks your selection. Tap another marker to follow its connection, or tap the centre to open its card.

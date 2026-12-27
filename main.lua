@@ -41,6 +41,8 @@ function Plugin:addToMainMenu(items)
         end},
         {text = "Build or resume with X-Ray", callback = function() self:confirmBuild() end},
         {text = "Explore story so far", callback = function() self:open(false) end},
+        {text = "Explore recent pages", callback = function() self:open(false, "Recent pages") end},
+        {text = "Explore this chapter", callback = function() self:open(false, "This chapter") end},
         {text = "Explore including this page", callback = function() self:open(true) end},
         {text = "Prepare book for atlas builder", callback = function()
             UIManager:show(ConfirmBox:new{
@@ -86,9 +88,9 @@ function Plugin:export()
     notice("Prepared the book. Copy its .atlas-source.json file to your computer.")
 end
 
-function Plugin:map(nodes, name)
-    UIManager:show(Map:new{nodes=nodes, name=name,
-        follow=function(other) self:map(nodes,other) end,
+function Plugin:map(nodes, name, scope)
+    UIManager:show(Map:new{nodes=nodes, name=name, scope=scope or "Story so far",
+        follow=function(other) self:map(nodes,other,scope) end,
         details=function() self:card(nodes,name) end})
 end
 
@@ -111,7 +113,8 @@ function Plugin:card(nodes, name)
     menu(name .. " · " .. node.kind, rows)
 end
 
-function Plugin:open(include)
+function Plugin:open(include, scope)
+    scope = scope or "Story so far"
     local doc = self.ui.document
     local stream = io.open(doc.file .. ".atlas.json", "rb")
     if not stream then return notice("Prepare this book, run the desktop builder and copy the atlas beside the EPUB.") end
@@ -130,18 +133,45 @@ function Plugin:open(include)
         if page < doc:getPageCount() then boundary = doc:getPageXPointer(page + 1)
         else boundary = self:lastBoundary(boundary) end
     end
+    local after
+    if scope == "Recent pages" then
+        after = doc:getPageXPointer(math.max(1, page - 5))
+    elseif scope == "This chapter" then
+        local toc = self.ui.toc
+        local index = boundary and toc and toc:getTocIndexByPage(boundary)
+        local entry = index and toc.toc[index]
+        if not entry or not entry.xpointer then
+            return notice("No chapter heading was found at this position. Try Recent pages.")
+        end
+        after = entry.xpointer
+    end
+    if scope ~= "Story so far" and not after then return notice("Could not locate this reading range.") end
     local valid, nodes = pcall(atlas.visible, data.sections, boundary, function(a,b)
         return doc:compareXPointers(a,b)
-    end)
+    end, after)
     if not valid then return notice("Could not read the atlas entries.") end
+    if not next(nodes) then return notice("No entries revealed in this reading range.") end
+    self:directory(nodes, scope)
+end
+
+function Plugin:directory(nodes, scope, kind)
     local rows = {}
     for name, node in pairs(nodes) do
-        local selected = name
-        table.insert(rows, {text = name .. " · " .. node.kind, callback = function() self:map(nodes, selected) end})
+        if not kind or node.kind == kind then
+            local selected = name
+            table.insert(rows, {text = name .. " · " .. node.kind,
+                callback = function() self:map(nodes, selected, scope) end})
+        end
     end
     table.sort(rows, function(a,b) return a.text < b.text end)
-    if #rows == 0 then return notice("No entries revealed at this position.") end
-    menu("Story Atlas", rows)
+    if not kind then
+        table.insert(rows, 1, {text = "Places only", callback = function() self:directory(nodes,scope,"place") end})
+        table.insert(rows, 1, {text = "People only", callback = function() self:directory(nodes,scope,"person") end})
+    else
+        table.insert(rows, 1, {text = "Show everyone and everywhere", callback = function() self:directory(nodes,scope) end})
+    end
+    local title = kind and (kind == "person" and "People" or "Places") .. " · " .. scope or scope
+    menu(title, rows)
 end
 
 local function validString(s)
