@@ -1,0 +1,5 @@
+__pycache__/
+*.atlas.json
+*.atlas-source.json
+*.epub
+.env

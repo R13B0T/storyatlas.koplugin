@@ -1,2 +1,32 @@
-# storyatlas.koplugin
-A spoiler-aware character and place atlas for KOReader.
+# Story Atlas for KOReader
+
+An early Kobo EPUB plugin for exploring people, places and changing relationships. Open **Story Atlas → Explore story so far**, select a name, then tap a linked name to move through the constellation. Tap the centre for the history and source passages. Squares mark places and circles mark people.
+
+## Install
+
+Download the repository ZIP from GitHub, extract it, and rename the folder containing main.lua to **storyatlas.koplugin**. Copy that folder to **.adds/koreader/plugins/** on your Kobo. Restart KOReader and open a reflowable EPUB.
+
+## Build on the Kobo using X-Ray
+
+1. Install and enable [ultimatejimmy’s X-Ray plugin](https://github.com/ultimatejimmy/xray.koplugin).
+2. In Story Atlas choose **Link AI from phone or computer**. This opens X-Ray’s own provider menu. Choose **Set Key from Phone / PC** and follow its QR setup on your phone. If you already configured X-Ray, skip this step.
+3. Choose **Build or resume with X-Ray**. The book text goes to the primary or fallback AI provider configured in X-Ray. API charges may apply. Each request can briefly hold up the reader.
+4. Keep the book open while it builds. Closing it pauses after the current request. A checkpoint is saved beside the EPUB after each successful section. Reopen the menu to resume. Browsing the saved atlas works offline.
+
+The integration calls the installed plugin’s provider menu and request helper. X-Ray handles its own setup service and credentials. These are upstream Lua interfaces and could change with X-Ray updates.
+
+## Desktop alternative
+
+Choose **Prepare book for atlas builder** and copy the resulting .atlas-source.json to your computer. Set OPENAI_API_KEY in your environment, then run:
+
+    python3 tools/build_atlas.py "Book.epub.atlas-source.json" --send-to-openai
+
+Copy Book.epub.atlas.json back beside the matching EPUB. One request per non-empty exported page. Rerun against the same export to resume. The source export contains book text and can be deleted after the build.
+
+## Reading position
+
+Facts unlock at the end of their source section. The default cut-off is the start of the current page. **Explore including this page** extends it to the end of that page. Going backwards hides later entries again. On-device sections cover up to three rendered pages, so a new fact can appear a few pages after its first mention. Source jumps take you to the start of that section. AI summaries can make mistakes even when an actual supporting phrase was found.
+
+## Development
+
+Run the reveal tests from the repository root with lua tests/atlas.lua. Test on a spare copy of a short EPUB before starting a long book. Physical Kobo testing and a live provider run are pending. Recent-page and chapter filters are planned.
