@@ -13,9 +13,16 @@ local categories = {
     {kind="person", label="People"}, {kind="place", label="Places"}, {kind="term", label="Terms"},
 }
 
+local page_size = 24
+local scales = {1, 1.5, 2.25}
+
 function Map:init()
     self.dimen = Geom:new{x=0, y=0, w=Screen:getWidth(), h=Screen:getHeight()}
     self.ges_events = { TapMap = {GestureRange:new{ges="tap", range=self.dimen}} }
+    for event, gesture in pairs({MapPan="pan", MapPanRelease="pan_release", MapSwipe="swipe"}) do
+        self.ges_events[event] = {GestureRange:new{ges=gesture, range=self.dimen}}
+    end
+    self.zoom = 1
     self.enabled = self.enabled or {person=true, place=true, term=true}
     self:filterLinks()
 end
@@ -32,6 +39,7 @@ function Map:filterLinks()
     end
     table.sort(self.names)
     self.offset = 0
+    self.pan_x, self.pan_y = 0, 0
 end
 
 local sky = BB.ColorRGB32(27, 36, 49, 255)
@@ -73,6 +81,64 @@ function Map:paintTo(bb, x, y)
             bb:paintCircle(px,py,r,colour)
         end
     end
+    local count = math.min(page_size,#self.names-self.offset)
+    local scale = scales[self.zoom]
+    local mid_y = floor(h*.506)
+    local centre_x, centre_y = cx+self.pan_x, mid_y+self.pan_y
+    local points = {}
+    for i=1,count do
+        local side = i%2==1 and -1 or 1
+        local rows = floor((count+(side==-1 and 1 or 0))/2)
+        local row = math.ceil(i/2)
+        local v = rows==1 and 0 or (2*row-rows-1)/(rows-1)
+        local px = floor(centre_x+side*w*scale*(.28-.10*v*v))
+        local py = floor(centre_y+v*h*.265*scale)
+        local name = self.names[self.offset+i]
+        local kind = self.nodes[name].kind
+        points[i] = {x=px,y=py,side=side,name=name,kind=kind}
+        local dx,dy = px-centre_x,py-centre_y
+        local steps = math.max(math.abs(dx),math.abs(dy),1)
+        for step=0,steps do
+            local t = step/steps
+            local sx,sy = floor(centre_x+dx*t),floor(centre_y+dy*t)
+            if sx>=0 and sx<w-2 and sy>h*.20 and sy<h*.80 then
+                rect(bb,x+sx,y+sy,2,2,t>.82 and colours[kind] or outline)
+            end
+        end
+    end
+    for _,pt in ipairs(points) do
+        local px,py = pt.x,pt.y
+        if px>=9 and px<w-9 and py>h*.20 and py<h*.80 then
+            bb:paintCircle(x+px,y+py,9,outline)
+            bb:paintCircle(x+px,y+py,8,sky)
+            marker(pt.kind,px,py,5,colours[pt.kind])
+            local side = pt.side
+            local room = side==-1 and px or w-px
+            if room < w*.17 then
+                side = -side
+                room = w-room
+            end
+            local width = math.min(w*.29,room-18)
+            local label_x = px+side*(width/2+13)
+            local details = scale>1 or count<=8
+            label(pt.name,label_x,py-(details and h*.012 or 0),details and 17 or 14,width,paper,true)
+            if details then label(self.nodes[self.name].links[pt.name],label_x,py+h*.015,12,width,mist) end
+            local other = pt.name
+            table.insert(self.targets,{left=math.min(px-12,label_x-width/2),right=math.max(px+12,label_x+width/2),
+                top=py-h*.024,bottom=py+h*.024,action=function() self.follow(other,self.enabled) end})
+        end
+    end
+    if centre_x>=18 and centre_x<w-18 and centre_y>h*.20 and centre_y<h*.80 then
+        bb:paintCircle(x+centre_x,y+centre_y,18,outline)
+        bb:paintCircle(x+centre_x,y+centre_y,16,sky)
+        marker(self.nodes[self.name].kind,centre_x,centre_y,9,colours[self.nodes[self.name].kind])
+        label(self.name,centre_x,centre_y+h*.034,21,w*.28,paper,true)
+        table.insert(self.targets,{left=centre_x-w*.12,right=centre_x+w*.12,top=centre_y-18,
+            bottom=centre_y+h*.052,action=self.details})
+    end
+    if count==0 then label("No visible connections",cx,h*.67,18,w*.9,mist) end
+    rect(bb,x,y,w,floor(h*.20),sky)
+    rect(bb,x,y+floor(h*.80),w,h-floor(h*.80),sky)
     label("Story Atlas",cx,h*.045,26,w*.9,paper,true)
     label(self.scope or "Story so far",cx,h*.09,16,w*.9,mist)
     for i,category in ipairs(categories) do
@@ -88,48 +154,17 @@ function Map:paintTo(bb, x, y)
         label(category.label.." "..self.counts[category.kind],px+width*.05,top+height/2,15,width*.73,fg,on,bg)
     end
 
-    local count = math.min(4,#self.names-self.offset)
-    for i=1,count do
-        local other = self.names[self.offset+i]
-        local upper = i<=2
-        local single = count==1 or (count==3 and i==3)
-        local px = single and cx or floor(w*(i%2==1 and .25 or .75))
-        local py = floor(h*(upper and .37 or .68))
-        local dx, dy = px-cx, py-cy
-        local steps = math.max(math.abs(dx),math.abs(dy))
-        -- Taper the radial stroke into the outer ring. The final quarter
-        -- echoes the destination marker without colouring the text.
-        local kind = self.nodes[other].kind
-        for step=0,steps do
-            local t = step/steps
-            local weight = t < .25 and 3 or 2
-            local ink = t > .76 and colours[kind] or outline
-            rect(bb,x+cx+floor(dx*t+.5),y+cy+floor(dy*t+.5),weight,weight,ink)
-        end
-        local direction = upper and -1 or 1
-        bb:paintCircle(x+px,y+py,15,outline)
-        bb:paintCircle(x+px,y+py,14,sky)
-        marker(kind,px,py,8,colours[kind])
-        label(other,px,py+direction*h*.041,20,w*.46,paper,true)
-        label(self.nodes[self.name].links[other],px,py+direction*h*.08,14,w*.46,mist)
-        table.insert(self.targets,{x=px,top=py-h*(upper and .11 or .03),
-            bottom=py+h*(upper and .03 or .11),action=function() self.follow(other,self.enabled) end})
-    end
-    local radius = math.max(18,floor(math.min(w,h)*.03))
-    bb:paintCircle(x+cx,y+cy,radius,outline)
-    bb:paintCircle(x+cx,y+cy,radius-2,sky)
-    marker(self.nodes[self.name].kind,cx,cy,floor(radius*.50),colours[self.nodes[self.name].kind])
-    label(self.name,cx,cy+h*.057,24,w*.78,paper,true)
-    table.insert(self.targets,{x=cx,top=cy-radius,bottom=cy+h*.09,action=self.details})
-    if count==0 then label("No visible connections",cx,h*.71,18,w*.9,mist) end
     local total = #self.names
     local status = total==0 and "0 connections" or string.format("%d–%d of %d connections",
         self.offset+1,self.offset+count,total)
-    label(status,cx,h*.84,15,w*.9,mist)
+    label("−",w*.08,h*.84,23,w*.11,self.zoom>1 and paper or outline)
+    label("Fit",w*.22,h*.84,16,w*.15,paper)
+    label(status,cx,h*.84,14,w*.48,mist)
+    label("+",w*.90,h*.84,23,w*.15,self.zoom<#scales and paper or outline)
     rect(bb,x+floor(w*.06),y+floor(h*.88),floor(w*.88),1,outline)
     label("Close",w*.125,h*.94,16,w*.24,paper)
     label("Previous",w*.375,h*.94,16,w*.24,self.offset>0 and paper or outline)
-    label("Next",w*.625,h*.94,16,w*.24,self.offset+4<total and paper or outline)
+    label("Next",w*.625,h*.94,16,w*.24,self.offset+page_size<total and paper or outline)
     label("Card",w*.875,h*.94,16,w*.24,paper,true)
 end
 
@@ -145,20 +180,61 @@ function Map:onTapMap(_, ges)
         end
         return true
     end
+    if y>=h*.80 and y<h*.89 then
+        local old = scales[self.zoom]
+        if x<w*.15 then self.zoom=math.max(1,self.zoom-1)
+        elseif x<w*.31 then self.zoom=1
+        elseif x>w*.78 then self.zoom=math.min(#scales,self.zoom+1)
+        else return true end
+        local ratio=scales[self.zoom]/old
+        self:moveBy(self.pan_x*(ratio-1), self.pan_y*(ratio-1))
+        return true
+    end
     if y>h*.89 then
         local index = math.floor(x*4/w)
         if index==0 then UI:close(self)
         elseif index==3 then UI:close(self); self.details()
-        elseif index==1 and self.offset>0 then self.offset=self.offset-4; UI:setDirty(self,"ui")
-        elseif index==2 and self.offset+4<#self.names then self.offset=self.offset+4; UI:setDirty(self,"ui") end
+        elseif index==1 and self.offset>0 then self.offset=self.offset-page_size; UI:setDirty(self,"ui")
+        elseif index==2 and self.offset+page_size<#self.names then self.offset=self.offset+page_size; UI:setDirty(self,"ui") end
         return true
     end
     for _,t in ipairs(self.targets or {}) do
-        if math.abs(x-t.x)<self.dimen.w*.22 and y>t.top and y<t.bottom then
+        if x>=t.left and x<=t.right and y>h*.20 and y<h*.80 and y>t.top and y<t.bottom then
             UI:close(self)
             t.action()
             return true
         end
+    end
+    return true
+end
+
+function Map:moveBy(dx,dy)
+    local extra = scales[self.zoom]-1
+    local limit_x,limit_y = self.dimen.w*.52*extra,self.dimen.h*.32*extra
+    self.pan_x = math.floor(math.max(-limit_x,math.min(limit_x,self.pan_x+dx)))
+    self.pan_y = math.floor(math.max(-limit_y,math.min(limit_y,self.pan_y+dy)))
+    UI:setDirty(self,"ui")
+end
+
+function Map:onMapPan(_,ges)
+    if ges.relative then
+        local start_y = ges.pos.y-ges.relative.y
+        if start_y>self.dimen.h*.20 and start_y<self.dimen.h*.80 then
+            self.drag = ges.relative
+        end
+    end
+    return true
+end
+
+function Map:onMapPanRelease()
+    if self.drag then self:moveBy(self.drag.x,self.drag.y); self.drag=nil end
+    return true
+end
+
+function Map:onMapSwipe(_,ges)
+    self.drag=nil
+    if ges.end_pos and ges.pos.y>self.dimen.h*.20 and ges.pos.y<self.dimen.h*.80 then
+        self:moveBy(ges.end_pos.x-ges.pos.x,ges.end_pos.y-ges.pos.y)
     end
     return true
 end
