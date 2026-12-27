@@ -34,3 +34,5 @@ Run the reveal tests from the repository root with lua tests/atlas.lua. Test on 
 ## Explore the map
 
 Choose **Explore recent pages**, **Explore this chapter** or **Explore story so far**. Use **People only** or **Places only** to narrow the list. Selecting a name still shows all its connections inside the chosen reading range. The large ring marks your selection. Tap another marker to follow its connection, or tap the centre to open its card.
+
+The map legend also filters connections. Tap **People** (circle), **Places** (square) or **Terms** (diamond) to toggle any combination. Counts refer to the selected entry’s connections in the current reading range. The centre stays in place while you filter. Use **Previous** and **Next** for groups of four. **Card** opens the selected entry’s reading-range history. Newly built atlases can include named groups, objects and concepts as terms. Older atlases keep their existing entries.
