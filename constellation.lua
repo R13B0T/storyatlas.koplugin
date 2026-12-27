@@ -26,16 +26,21 @@ function Map:paintTo(bb, x, y)
     local function label(value, px, py, size, width)
         local t = Text:new{text=value, face=Font:getFace("cfont",size), max_width=width}
         local d = t:getSize()
-        t:paintTo(bb,x+math.floor(px-d.w/2),y+math.floor(py-d.h/2))
+        local left, top = x+math.floor(px-d.w/2), y+math.floor(py-d.h/2)
+        bb:paintRect(left-3,top,d.w+6,d.h,BB.COLOR_WHITE)
+        t:paintTo(bb,left,top)
         t:free()
     end
     local function target(name, px, py, relation, action)
-        table.insert(self.targets, {x=px,y=py,action=action})
+        local above = py < cy
+        local direction = above and -1 or 1
+        table.insert(self.targets, {x=px, top=py-h*(above and .11 or .04),
+            bottom=py+h*(above and .04 or .11), action=action})
         local place = self.nodes[name].kind == "place"
         if place then bb:paintRect(x+px-7,y+py-7,15,15,BB.COLOR_BLACK)
         else bb:paintCircle(x+px,y+py,8,BB.COLOR_BLACK) end
-        label(name,px,py+math.floor(h*.04),20,w*.46)
-        if relation then label(relation,px,py+math.floor(h*.085),14,w*.46) end
+        label(name,px,py+direction*math.floor(h*.04),20,w*.46)
+        if relation then label(relation,px,py+direction*math.floor(h*.085),14,w*.46) end
     end
     label("Story Atlas",cx,h*.07,23,w*.9)
     for i = 1,4 do
@@ -43,10 +48,12 @@ function Map:paintTo(bb, x, y)
         if other then
             local px = math.floor(w*(i%2==1 and .25 or .75))
             local py = math.floor(h*(i<=2 and .25 or .72))
-            local elbow = math.floor((cy+py)/2)
-            bb:paintRect(x+cx,y+math.min(cy,elbow),2,math.abs(cy-elbow)+1,BB.COLOR_DARK_GRAY)
-            bb:paintRect(x+math.min(cx,px),y+elbow,math.abs(cx-px)+1,2,BB.COLOR_DARK_GRAY)
-            bb:paintRect(x+px,y+math.min(elbow,py),2,math.abs(elbow-py)+1,BB.COLOR_DARK_GRAY)
+            local dx, dy = px-cx, py-cy
+            local steps = math.max(math.abs(dx), math.abs(dy))
+            for step = 0, steps do
+                bb:paintRect(x+cx+math.floor(dx*step/steps+.5),
+                    y+cy+math.floor(dy*step/steps+.5),2,2,BB.COLOR_DARK_GRAY)
+            end
             target(other,px,py,self.nodes[self.name].links[other],function() self.follow(other) end)
         end
     end
@@ -67,7 +74,7 @@ function Map:onTapMap(_, ges)
         return true
     end
     for _,t in ipairs(self.targets or {}) do
-        if math.abs(x-t.x)<self.dimen.w*.22 and y>t.y-self.dimen.h*.04 and y<t.y+self.dimen.h*.11 then
+        if math.abs(x-t.x)<self.dimen.w*.22 and y>t.top and y<t.bottom then
             UI:close(self)
             t.action()
             return true
