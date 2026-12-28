@@ -163,7 +163,7 @@ function Plugin:open(include, scope, selected)
     if selected and selected ~= "" then
         local key = selected:match("^%s*(.-)%s*$"):lower()
         for name in pairs(nodes) do
-            if name:lower() == key then return self:card(nodes, name) end
+            if name:lower() == key then return self:map(nodes, name, scope) end
         end
         return notice("No Story Atlas entry for this selection at your current reading position.")
     end

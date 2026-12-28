@@ -41,4 +41,4 @@ Tap **Light mode** or **Dark mode** at the top right of the constellation to swi
 
 The directory has a top row of People, Places and Terms toggles. Tap the column control to switch between two and three columns. Colour mode uses amber, teal and pink backgrounds keyed to the three buttons and omits written type labels. Both layout preferences are remembered.
 
-In Floating Dictionary’s small selection menu settings, enable Story Atlas under Other plugins (free one of the five slots if needed). In an EPUB, select a complete name and tap Story Atlas for its card up to the start of the current page.
+In Floating Dictionary’s small selection menu settings, enable Story Atlas under Other plugins (free one of the five slots if needed). In an EPUB, select a complete name and tap Story Atlas to open the map centred on that entry, showing connections revealed before the current page.
