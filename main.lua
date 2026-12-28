@@ -278,7 +278,7 @@ function Plugin:directory(nodes, scope, active, page)
         end
     end
     for _,element in ipairs(view.buttontable.container) do
-        if element.background==BB.COLOR_GRAY then element.background=BB.COLOR_WHITE end
+        if rawequal(element.background, BB.COLOR_GRAY) then element.background=BB.COLOR_WHITE end
     end
     UIManager:show(view)
 end
