@@ -44,3 +44,5 @@ The directory has a top row of People, Places and Terms toggles. Tap the column 
 In Floating Dictionary’s small selection menu settings, enable Story Atlas under Other plugins (free one of the five slots if needed). In an EPUB, select a complete name and tap Story Atlas to open the map centred on that entry, showing connections revealed before the current page.
 
 To assign a reader gesture, open an EPUB, open Gesture manager, choose Long-press on corner, pick a corner and select Story Atlas in the reader actions. Enable corner holds if ignored. The action opens Story so far, or the selected entry’s map when text is selected.
+
+For an existing atlas, turn past the passage you want included, then choose **Tools → Story Atlas → Review relationships so far**. X-Ray checks older indexed sections up to the start of that page. Each checked section is saved before continuing, and previously reviewed sections are skipped. Provider charges may apply.

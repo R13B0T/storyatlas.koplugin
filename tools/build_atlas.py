@@ -12,6 +12,7 @@ array. Each fact has name, kind (person, place or term; terms are named groups, 
 evidence (a short exact substring supporting the fact). Optional links require
 target, target_kind, relation and inverse (short directional labels). Use established
 names only if supported. Keep rumours attributed. Avoid interpreting foreshadowing.
+Check each pair for explicit shared history, including how long people have known each other. Emit a separate linked fact for each supported pair. Acquaintance alone does not establish friendship or kinship.
 Record changes in relationships with fresh entries. Return an empty array when
 nothing is established. Do not count background mentions as events."""
 
@@ -45,7 +46,7 @@ def extract(text, known, model, key):
             continue
         if item["kind"] not in ("person", "place", "term") or item.get("target_kind", "person") not in ("person", "place", "term"):
             continue
-        if item["evidence"] in text:
+        if " ".join(item["evidence"].split()) in " ".join(text.split()):
             verified.append({f: item[f] for f in fields})
     return verified
 

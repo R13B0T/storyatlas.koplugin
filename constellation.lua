@@ -169,14 +169,22 @@ function Map:paintTo(bb, x, y)
     local total = #self.names
     local status = total==0 and "0 connections" or string.format("%d–%d of %d connections",
         self.offset+1,self.offset+count,total)
+    if total<=page_size then status=total.." connection"..(total==1 and "" or "s") end
+    if count>0 and count<=2 and scale==1 then
+        local history=self.nodes[self.name].history
+        local latest=history and history[#history]
+        if latest then label(latest.text,cx,h*.736,15,w*.88,mist) end
+    end
     label("−",w*.08,h*.84,23,w*.11,self.zoom>1 and paper or outline)
     label("Fit",w*.22,h*.84,16,w*.15,paper)
     label(status,cx,h*.84,14,w*.48,mist)
     label("+",w*.90,h*.84,23,w*.15,self.zoom<#scales and paper or outline)
     rect(bb,x+floor(w*.06),y+floor(h*.88),floor(w*.88),1,outline)
     label("Close",w*.125,h*.94,16,w*.24,paper)
+    if total>page_size then
     label("Previous",w*.375,h*.94,16,w*.24,self.offset>0 and paper or outline)
     label("Next",w*.625,h*.94,16,w*.24,self.offset+page_size<total and paper or outline)
+    end
     label("Card",w*.875,h*.94,16,w*.24,paper,true)
 end
 
