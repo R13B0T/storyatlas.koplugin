@@ -113,7 +113,16 @@ function Plugin:card(nodes, name)
     menu(name .. " · " .. node.kind, rows)
 end
 
-function Plugin:open(include, scope)
+-- Floating Dictionary discovers external actions by firing DictButtonsReady,
+-- both while editing its five slots and when a word is selected.
+function Plugin:onDictButtonsReady(popup, rows)
+    if not self.ui.document.file:lower():match("%.epub$") then return end
+    table.insert(rows, {{id="storyatlas_lookup", text="Story Atlas", callback=function()
+        self:open(false, "Story so far", popup.word or popup.lookupword)
+    end}})
+end
+
+function Plugin:open(include, scope, selected)
     scope = scope or "Story so far"
     local doc = self.ui.document
     local stream = io.open(doc.file .. ".atlas.json", "rb")
@@ -151,28 +160,86 @@ function Plugin:open(include, scope)
     end, after)
     if not valid then return notice("Could not read the atlas entries.") end
     if not next(nodes) then return notice("No entries revealed in this reading range.") end
+    if selected and selected ~= "" then
+        local key = selected:match("^%s*(.-)%s*$"):lower()
+        for name in pairs(nodes) do
+            if name:lower() == key then return self:card(nodes, name) end
+        end
+        return notice("No Story Atlas entry for this selection at your current reading position.")
+    end
     self:directory(nodes, scope)
 end
 
-function Plugin:directory(nodes, scope, kind)
-    local rows = {}
-    for name, node in pairs(nodes) do
-        if not kind or node.kind == kind then
-            local selected = name
-            table.insert(rows, {text = name .. " · " .. node.kind,
-                callback = function() self:map(nodes, selected, scope) end})
+function Plugin:directory(nodes, scope, active, page)
+    local Dialog = require("ui/widget/buttondialog")
+    local screen = require("device").screen
+    local BB = require("ffi/blitbuffer")
+    local kinds = {{"person","People"}, {"place","Places"}, {"term","Terms"}}
+    local tint = {person=BB.ColorRGB32(251,224,166,255),place=BB.ColorRGB32(173,226,219,255),
+        term=BB.ColorRGB32(238,199,227,255)}
+    active = active or {person=true,place=true,term=true}
+    local cols = G_reader_settings:readSetting("storyatlas_columns")==3 and 3 or 2
+    local colour = G_reader_settings:isTrue("storyatlas_directory_colour")
+    local width,height = screen:getWidth(),screen:getHeight()
+    local row_height = math.max(screen:scaleBySize(40),math.floor(height*.068))
+    local capacity = math.max(1,math.floor(height*.55/row_height))*cols
+    local names = {}
+    for name,node in pairs(nodes) do
+        if active[node.kind] then table.insert(names,name) end
+    end
+    table.sort(names)
+    local pages = math.max(1,math.ceil(#names/capacity))
+    page = math.min(page or 1,pages)
+    local view
+    local function redraw(next_page)
+        UIManager:close(view)
+        self:directory(nodes,scope,active,next_page)
+    end
+    local buttons={{}}
+    for _,pair in ipairs(kinds) do
+        local k,title=pair[1],pair[2]
+        table.insert(buttons[1],{text=(active[k] and "✓ " or "")..title,
+            background=colour and tint[k] or nil,callback=function()
+                active[k]=not active[k]; redraw(1)
+            end})
+    end
+    table.insert(buttons,{
+        {text=cols.." columns",callback=function()
+            G_reader_settings:saveSetting("storyatlas_columns",cols==2 and 3 or 2); redraw(1)
+        end},
+        {text=colour and "Colour on" or "Colour off",callback=function()
+            G_reader_settings:saveSetting("storyatlas_directory_colour",not colour); redraw(page)
+        end},
+    })
+    for first=(page-1)*capacity+1,math.min(page*capacity,#names),cols do
+        local row={}
+        for j=0,cols-1 do
+            local name=names[first+j]
+            if name then
+                local k=nodes[name].kind
+                row[#row+1]={text=colour and name or name.." · "..k,height=row_height,
+                    background=colour and tint[k] or nil,callback=function()
+                        UIManager:close(view); self:map(nodes,name,scope)
+                    end}
+            else row[#row+1]={text="",enabled=false,height=row_height} end
+        end
+        buttons[#buttons+1]=row
+    end
+    if #names==0 then buttons[#buttons+1]={{text="No matching entries",enabled=false}} end
+    buttons[#buttons+1]={
+        {text="‹",enabled=page>1,callback=function() redraw(page-1) end},
+        {text=page.." / "..pages,enabled=false},
+        {text="›",enabled=page<pages,callback=function() redraw(page+1) end},
+        {text="Close",callback=function() UIManager:close(view) end},
+    }
+    view=Dialog:new{title=scope,buttons=buttons,width=width}
+    view.movable[1].radius=0
+    for _,line in ipairs(view.buttontable.buttons_layout) do
+        for _,button in pairs(line) do
+            if button.frame then button.frame.radius=0 end
         end
     end
-    table.sort(rows, function(a,b) return a.text < b.text end)
-    if not kind then
-        table.insert(rows, 1, {text = "Terms only", callback = function() self:directory(nodes,scope,"term") end})
-        table.insert(rows, 1, {text = "Places only", callback = function() self:directory(nodes,scope,"place") end})
-        table.insert(rows, 1, {text = "People only", callback = function() self:directory(nodes,scope,"person") end})
-    else
-        table.insert(rows, 1, {text = "Show all entries", callback = function() self:directory(nodes,scope) end})
-    end
-    local title = kind and ({person="People", place="Places", term="Terms"})[kind] .. " · " .. scope or scope
-    menu(title, rows)
+    UIManager:show(view)
 end
 
 local function validString(s)

@@ -150,7 +150,7 @@ function Map:paintTo(bb, x, y)
     rect(bb,x,y,w,floor(h*.20),sky)
     rect(bb,x,y+floor(h*.80),w,h-floor(h*.80),sky)
     label("Story Atlas",cx,h*.045,26,w*.48,paper,true)
-    bb:paintBorder(x+floor(w*.76),y+floor(h*.018),floor(w*.22),floor(h*.055),1,outline,9)
+    bb:paintBorder(x+floor(w*.76),y+floor(h*.018),floor(w*.22),floor(h*.055),1,outline,0)
     label(self.theme=="dark" and "Light mode" or "Dark mode",w*.87,h*.046,14,w*.20,paper)
     label(self.scope or "Story so far",cx,h*.09,16,w*.9,mist)
     for i,category in ipairs(categories) do
@@ -160,8 +160,8 @@ function Map:paintTo(bb, x, y)
         local on = self.enabled[category.kind]
         local bg = on and paper or sky
         local fg = on and sky or mist
-        if on then rounded(bb,x+left,y+top,width,height,bg,10)
-        else bb:paintBorder(x+left,y+top,width,height,1,outline,10) end
+        if on then rect(bb,x+left,y+top,width,height,bg)
+        else bb:paintBorder(x+left,y+top,width,height,1,outline,0) end
         marker(category.kind,left+width*.13,top+height/2,6,fg)
         label(category.label.." "..self.counts[category.kind],px+width*.05,top+height/2,15,width*.73,fg,on,bg)
     end
