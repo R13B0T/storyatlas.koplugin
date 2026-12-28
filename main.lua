@@ -12,12 +12,30 @@ local util = require("util")
 
 local Plugin = WidgetContainer:extend{ name = "storyatlas", is_doc_only = true }
 
+function Plugin:onDispatcherRegisterActions()
+    require("dispatcher"):registerAction("storyatlas_open", {
+        category="none", event="OpenStoryAtlas", title="Story Atlas", reader=true,
+    })
+end
+
 function Plugin:init()
+    self:onDispatcherRegisterActions()
     self.ui.menu:registerToMainMenu(self)
 end
 
 local function notice(message)
     UIManager:show(InfoMessage:new{text = message})
+end
+
+function Plugin:onOpenStoryAtlas()
+    if not self.ui.document.file:lower():match("%.epub$") then
+        notice("Open an EPUB to use Story Atlas.")
+        return true
+    end
+    local selected = self.ui.highlight and self.ui.highlight.selected_text
+    local word = type(selected) == "table" and selected.text or nil
+    self:open(false, "Story so far", word)
+    return true
 end
 
 local function menu(title, items)
