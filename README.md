@@ -1,6 +1,6 @@
 # Story Atlas for KOReader
 
-An early Kobo EPUB plugin for exploring people, places and changing relationships. Open **Story Atlas → Explore story so far**, select a name, then tap a linked name to move through the constellation. Tap the centre for the history and source passages. Squares mark places and circles mark people.
+An early Kobo EPUB plugin for exploring people, places and changing relationships. Open **Tools → Story Atlas → Explore story so far**, select a name, then tap a linked name to move through the constellation. Tap the centre for the history and source passages. Squares mark places and circles mark people.
 
 ## Install
 

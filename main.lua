@@ -31,7 +31,7 @@ end
 
 function Plugin:addToMainMenu(items)
     if not self.ui.document.file:lower():match("%.epub$") then return end
-    items.storyatlas = {text = "Story Atlas", sub_item_table = {
+    items.storyatlas = {text = "Story Atlas", sorting_hint = "tools", sub_item_table = {
         {text = "Link AI from phone or computer", sub_item_table_func = function()
             local xr = self.ui.xray
             if xr and type(xr.getAPIKeysMenu) == "function" then return xr:getAPIKeysMenu() end
