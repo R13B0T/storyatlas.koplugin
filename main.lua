@@ -251,12 +251,34 @@ function Plugin:directory(nodes, scope, active, page)
         {text="›",enabled=page<pages,callback=function() redraw(page+1) end},
         {text="Close",callback=function() UIManager:close(view) end},
     }
+    for _,row in ipairs(buttons) do
+        for _,entry in ipairs(row) do entry.no_vertical_sep=true end
+    end
     view=Dialog:new{title=scope.."   ·   "..#names.." entries",buttons=buttons,width=width}
     view.movable[1].radius=0
+    local gap=math.max(3,screen:scaleBySize(4))
+    local radius=screen:scaleBySize(9)
+    local function paintTile(frame,bb,x,y)
+        local size=frame:getSize()
+        local fill=frame.background or BB.COLOR_WHITE
+        local paint=BB.isColor8(fill) and bb.paintRoundedRect or bb.paintRoundedRectRGB32
+        paint(bb,x+gap,y+gap,size.w-2*gap,size.h-2*gap,fill,radius)
+        bb:paintBorder(x+gap,y+gap,size.w-2*gap,size.h-2*gap,1,BB.COLOR_GRAY,radius,true)
+        local background=frame.background
+        frame.background=nil
+        frame.originalPaint(frame,bb,x,y)
+        frame.background=background
+    end
     for _,line in ipairs(view.buttontable.buttons_layout) do
         for _,button in pairs(line) do
-            if button.frame then button.frame.radius=0 end
+            if button.frame and button.text~="" then
+                button.frame.originalPaint=button.frame.paintTo
+                button.frame.paintTo=paintTile
+            end
         end
+    end
+    for _,element in ipairs(view.buttontable.container) do
+        if element.background==BB.COLOR_GRAY then element.background=BB.COLOR_WHITE end
     end
     UIManager:show(view)
 end
