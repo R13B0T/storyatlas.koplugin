@@ -2,6 +2,12 @@
 
 A Kobo EPUB plugin for exploring people, places and changing relationships. Open **Tools → Story Atlas → Explore story so far**, select a name, then tap a linked name to move through the constellation. Tap the centre for the history and source passages. Squares mark places and circles mark people.
 
+## 0.4.2 test build
+
+Every time you open an atlas, Story Atlas checks visible summaries for supported English relationship phrases. For example, a named companion and informant gets a two-way connection. When only a name is available, its entry cites the visible summary. It does not load a future biography. These checks are local and leave the X-Ray cache untouched. They cannot recognise all wording.
+
+A short profile that explicitly introduces its unique longer name can now combine with that entry. Open **Review names** on a profile to see possible matches. Enter only confirmed aliases. Similar spelling or singular and plural forms alone do not prove identity.
+
 ## 0.4.1 test build
 
 The directory combines spelling variants in case, spacing and apostrophes. Dated aliases and explicit identity statements can merge entries. To correct other duplicates open the profile you want to keep, tap **Aliases**, enter the other visible names separated by commas and tap **Merge**. For a name containing a comma, enter that full name on its own. **Undo last** reverses the last manual merge in this book. A manual merge applies from your current reading position onwards. Search and dictionary lookup accept merged names.

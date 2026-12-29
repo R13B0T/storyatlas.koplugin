@@ -64,6 +64,36 @@ function I.combine(localData,scan,manual)
             end
         end
     end
+    -- A bare name and a title are candidates, not proof. Merge only
+    -- when the short profile explicitly introduces the titled name.
+    local candidates={}
+    local titles={lady=true,lord=true,duke=true,duchess=true,king=true,queen=true,
+        captain=true,earl=true,prince=true,princess=true,sir=true}
+    local people={}
+    for _,row in ipairs(all) do if row.v.kind=="person" then people[row.k]=true end end
+    for k in pairs(people) do
+        local title,rest=k:match("^(%a+) (.+)$")
+        local base=titles[title] and rest or k
+        local short=base:match("^([^,]+), ") or base:match("^(%a+) ") or base
+        if short~=k and people[short] then
+            candidates[short]=candidates[short] or {}
+            candidates[short][k]=true
+        end
+    end
+    for _,row in ipairs(all) do
+        local options=candidates[row.k]
+        if options and claims[row.k]==nil then
+            local key=next(options)
+            if not next(options,key) then
+                for _,f in ipairs(row.v.history) do
+                    local text=I.key(f.text)
+                    if text:sub(1,#key+4)==key.." is " or text:sub(1,#key+5)==key.." was " then
+                        claims[row.k]=key
+                    end
+                end
+            end
+        end
+    end
     for _,a in ipairs(ordered(claims)) do
         if claims[a] then join(claims[a],a) end
     end
@@ -101,6 +131,18 @@ function I.combine(localData,scan,manual)
             local n=out[canonical(k)]
             n.aliases[a]=true
             if not n.names[a] and a~=root(k) then n.names[a]=a end
+        end
+    end
+    for short,options in pairs(candidates) do
+        for candidate in pairs(options) do
+            local a,b=canonical(short),canonical(candidate)
+            if a~=b then
+                for _,pair in ipairs({{a,b},{b,a}}) do
+                    local n=out[pair[1]]
+                    n.review=n.review or {}
+                    n.review[pair[2]]=true
+                end
+            end
         end
     end
     for _,n in pairs(out) do

@@ -78,6 +78,81 @@ function Scan.read(book,toc,last,limit,first)
     return nodes
 end
 
+-- Every read rebuilds these links from the already filtered snapshots.
+-- Each pair describes the target from the source's perspective, then the reverse.
+local roles={
+    {"companion and informant to","companion","companion & informant"},
+    {"informant to","recipient","informant"},
+    {"companion to","companion","companion"},
+    {"companion of","companion","companion"},
+    {"childhood friend of","childhood friend","childhood friend"},
+    {"friend of","friend","friend"},
+    {"brother of","sibling","brother"},
+    {"sister of","sibling","sister"},
+    {"mother of","child","mother"},
+    {"father of","child","father"},
+    {"son of","parent","son"},
+    {"daughter of","parent","daughter"},
+    {"mentor to","student","mentor"},
+    {"apprentice to","mentor","apprentice"},
+}
+local function reconcile(nodes,byname)
+    local pending={}
+    local function inspect(name,text)
+        if not str(text) then return end
+        text=text:gsub("%s+"," "):gsub("’","'")
+        local lower=text:lower()
+        local first=lower:match("^[%a]+")
+        if lower:find("%f[%a]not%f[%A]") or lower:find("%f[%a]never%f[%A]") or
+           lower:find("%f[%a]possibly%f[%A]") or lower:find("%f[%a]former%f[%A]") then return end
+        for _,r in ipairs(roles) do
+            local i,j=lower:find("%f[%a]"..r[1].." ")
+            if i then
+                local prefix=lower:sub(1,i-1)
+                local subject=prefix:match("^(.-) is ") or prefix:match("^(.-) serves as ")
+                if subject and byname[subject]~=name and not (prefix:find(" and serves as ",1,true) and (first=="an" or first=="a")) then return end
+                if not subject and first~="a" and first~="an" and first~="the" and i~=1 then return end
+                if prefix:find("[%.!?]") or prefix:find(" who is ") then return end
+                local target=text:sub(j+1):match("^([%u][%a' %-]*)")
+                if not target then return end
+                target=target:gsub("%s+$","")
+                local key=target:lower()
+                local other=byname[key] or byname["the "..key]
+                if not other then
+                    -- Only create a reference for a proper name, never copy a
+                    -- hidden biography, aliases or later relationships.
+                    for word in target:gmatch("%S+") do
+                        if not word:match("^%u") then return end
+                    end
+                    if #target>60 or nodes[target] then return end
+                    other=target
+                end
+                if other~=name then pending[#pending+1]={name,other,r,text} end
+                return
+            end
+        end
+    end
+    for name,v in pairs(nodes) do
+        if v.kind=="person" then
+            for _,facts in ipairs({v.history,v.scan or {}}) do
+                for _,f in ipairs(facts) do inspect(name,f.text);inspect(name,f.change) end
+            end
+        end
+    end
+    for _,item in ipairs(pending) do
+        local src,dst,r,text=item[1],item[2],item[3],item[4]
+        if not nodes[dst] then
+            nodes[dst]={kind="person",links={},aliases={},names={},
+                history={{text="Mentioned in "..src.."’s summary. "..text}}}
+        end
+        local function set(a,b,label)
+            local links=nodes[a].links
+            if not links[b] or links[b]=="connected" or links[b]=="related" then links[b]=label end
+        end
+        set(src,dst,r[2]);set(dst,src,r[3])
+    end
+end
+
 -- Only repair an explicit, named parent in a visible snapshot. Do not
 -- resolve "his father", an ambiguous title, or an unrelated nearby name.
 function Scan.repair(nodes)
@@ -88,6 +163,7 @@ function Scan.repair(nodes)
             for alias in pairs(v.aliases or {}) do byname[alias]=name end
         end
     end
+    reconcile(nodes,byname)
     for child,v in pairs(nodes) do
         if v.kind=="person" then
             local subject=child:lower():gsub("(%W)","%%%1")

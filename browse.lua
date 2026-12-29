@@ -73,7 +73,7 @@ return function(self,draw,marker,box,p)
             local matches=name:lower():find(query,1,true)
             for alias in pairs(v.aliases or {}) do if alias:find(query,1,true) then matches=true end end
             if self.enabled[v.kind] and matches then
-                rows[#rows+1]={name,summary(v),v.kind}
+                rows[#rows+1]={name,v.review and "Review names" or summary(v),v.kind}
             end
         end
         table.sort(rows,function(a,b) return a[1]:lower()<b[1]:lower() end)
@@ -117,7 +117,7 @@ return function(self,draw,marker,box,p)
         for _,alias in pairs(n.names or {}) do names[#names+1]=alias end
         table.sort(names)
         text(#names>0 and table.concat(names," · ") or "Overview · tap to read",.36,.211,14,.66,true,p.muted)
-        pill("Aliases",.845,.211,.25,false,self.aliases)
+        pill(n.review and "Review names" or "Aliases",.845,.211,.27,n.review~=nil,self.aliases)
         -- Wrap by words and show full text on tap.
         local lines={""}
         for word in story:gmatch("%S+") do
