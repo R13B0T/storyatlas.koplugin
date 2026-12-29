@@ -47,7 +47,7 @@ function Scan.read(book,toc,last,limit,first)
                 table.sort(history,function(a,b) return a.page<b.page or (a.page==b.page and a.index<b.index) end)
                 local gate=allowed(e.visible_from)
                 -- A mutable base biography can contain later events.
-                if not next(list(e.states)) and gate and gate>=first then
+                if #history==0 and gate and gate>=first then
                     history[1]={page=gate,text="Appears in X-Ray."}
                 end
                 if #history>0 then
@@ -55,7 +55,7 @@ function Scan.read(book,toc,last,limit,first)
                     entries[e.name]=e
                     alias(e.name,e.name)
                     for _,a in ipairs(list(e.aliases)) do
-                        if str(a) and allowed(list(e.alias_visible_from)[a:lower()]) then alias(a,e.name) end
+                        if str(a) and allowed(list(e.alias_visible_from)[a:lower()]) then alias(a,e.name);nodes[e.name].aliases[a:lower()]=true end
                     end
                 end
             end
@@ -67,7 +67,7 @@ function Scan.read(book,toc,last,limit,first)
     for name,e in pairs(entries) do
         for _,l in ipairs(list(e.links)) do
             local p=type(l)=="table" and allowed(l.visible_from)
-            local target=p and str(l.name) and aliases[l.name:lower()]
+            local target=p and str(l.name) and (nodes[l.name] and l.name or aliases[l.name:lower()])
             if target and target~=name and p>=first then
                 local r=str(l.relation) or "connected"
                 nodes[name].links[target]=r
@@ -78,47 +78,23 @@ function Scan.read(book,toc,last,limit,first)
     return nodes
 end
 
-function Scan.merge(nodes,extra)
-    local keys,existing={},{}
-    for name in pairs(nodes) do existing[name:lower()]=name end
-    for n in pairs(extra) do
-        local target=existing[n:lower()]
-        if not target then
-            for alias in pairs(extra[n].aliases) do
-                if existing[alias] then
-                    if target then target=nil;break end
-                    target=existing[alias]
-                end
-            end
-        end
-        target=target or n
-        keys[n]=target
-        local a=nodes[target]
-        if a then
-            a.aliases=extra[n].aliases
-            a.scan=extra[n].history
-        else nodes[target]={kind=extra[n].kind,history=extra[n].history,aliases=extra[n].aliases,links={}} end
-    end
-    for n,v in pairs(extra) do
-        local a=nodes[keys[n]]
-        for k,r in pairs(v.links) do
-            if keys[n]~=keys[k] then a.links[keys[k]]=a.links[keys[k]] or r end
-        end
-    end
-end
 -- Only repair an explicit, named parent in a visible snapshot. Do not
 -- resolve "his father", an ambiguous title, or an unrelated nearby name.
 function Scan.repair(nodes)
     local byname={}
     for name,v in pairs(nodes) do
-        if v.kind=="person" then byname[name:lower()]=name end
+        if v.kind=="person" then
+            byname[name:lower()]=name
+            for alias in pairs(v.aliases or {}) do byname[alias]=name end
+        end
     end
     for child,v in pairs(nodes) do
         if v.kind=="person" then
             local subject=child:lower():gsub("(%W)","%%%1")
             local function inspect(f)
                 local s=(str(f.evidence) or f.text):lower():gsub("’","'")
-                local parent=s:match("^"..subject.." is one of ([%a %.%-]+)'s sons%f[%A]")
+                local parent=s:match("^"..subject.." is ([%a %-]+)'s son%f[%A]")
+                    or s:match("^"..subject.." is one of ([%a %.%-]+)'s sons%f[%A]")
                     or s:match("^"..subject.." is the son of ([%a %-]+)[%.,]")
                     or s:match("^"..subject.."'s father is ([%a %-]+)[%.,]")
                 local name=parent and byname[parent]

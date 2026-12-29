@@ -14,8 +14,7 @@ local book={characters={
  {name="Bethany",visible_from=b},{name="Secret",visible_from=future},{name="Unknown"}},
  locations={{name="Keep",visible_from=a}},terms={{name="Guard",visible_from=a}}}
 local function view(p,first)
- local nodes={}
- scan.merge(nodes,scan.read(book,toc,30,p,first or 1))
+ local nodes=dofile("identity.lua").combine({},scan.read(book,toc,30,p,first or 1))
  scan.repair(nodes)
  return nodes
 end

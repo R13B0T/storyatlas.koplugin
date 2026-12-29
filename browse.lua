@@ -9,7 +9,11 @@ end
 local function summary(n)
     local s=n.scan and n.scan[#n.scan]
     if not s or s.text=="Appears in X-Ray." then s=n.history[#n.history] or s end
-    return s and s.text or "View connections"
+    if s and s.text~="Appears in X-Ray." then return s.text end
+    local links={}
+    for name,r in pairs(n.links) do links[#links+1]=r.." · "..name end
+    table.sort(links)
+    return links[1] or "No summary yet"
 end
 return function(self,draw,marker,box,p)
     local w,h=self.dimen.w,self.dimen.h
@@ -20,10 +24,11 @@ return function(self,draw,marker,box,p)
         table.insert(self.targets,{left=(x-width/2)*w,right=(x+width/2)*w,
             top=(y-height/2)*h,bottom=(y+height/2)*h,action=fn})
     end
-    local function pill(s,x,y,width,on,fn)
-        local bg=on and p.text or p.background
+    local function pill(s,x,y,width,on,fn,kind)
+        local tint=on and self.colour and kind and p.tiles[kind]
+        local bg=tint or (on and p.text or p.background)
         box(x,y,width,.053,bg)
-        text(s,x,y,14,width-.02,true,on and p.background or p.text,bg)
+        text(s,x,y,14,width-.02,true,tint and p.text or (on and p.background or p.text),bg)
         hit(x,y,width,.062,fn)
     end
     local function refresh() UI:setDirty(self,"ui") end
@@ -45,7 +50,7 @@ return function(self,draw,marker,box,p)
             local k=pair[1]
             pill(pair[2],(i-.5)/3,.134,.30,self.enabled[k],function()
                 self.enabled[k]=not self.enabled[k]; go(nil,"directory")
-            end)
+            end,k)
         end
         local query=self.query or ""
         pill(query=="" and "Search" or query.."  ×",.25,.211,.44,false,function()
@@ -54,7 +59,7 @@ return function(self,draw,marker,box,p)
             dialog=require("ui/widget/inputdialog"):new{title="Search Story Atlas",buttons={{
                 {text="Cancel",callback=function() UI:close(dialog) end},
                 {text="Find",is_enter_default=true,callback=function()
-                    self.query=dialog:getInputText():lower(); UI:close(dialog); go(nil,"directory")
+                    self.raw=dialog:getInputText(); self.query=self.raw:lower():gsub("’","'"):match("^%s*(.-)%s*$"); UI:close(dialog); go(nil,"directory")
                 end}}}}
             UI:show(dialog); dialog:onShowKeyboard()
         end)
@@ -65,7 +70,9 @@ return function(self,draw,marker,box,p)
             self.colour=not self.colour;G_reader_settings:saveSetting("storyatlas_directory_colour",self.colour);refresh()
         end)
         for name,v in pairs(self.nodes) do
-            if self.enabled[v.kind] and name:lower():find(query,1,true) then
+            local matches=name:lower():find(query,1,true)
+            for alias in pairs(v.aliases or {}) do if alias:find(query,1,true) then matches=true end end
+            if self.enabled[v.kind] and matches then
                 rows[#rows+1]={name,summary(v),v.kind}
             end
         end
@@ -106,7 +113,11 @@ return function(self,draw,marker,box,p)
             return
         end
         local story=summary(n)
-        text("Overview  ·  tap to read",.5,.211,14,.9,true,p.muted)
+        local names={}
+        for _,alias in pairs(n.names or {}) do names[#names+1]=alias end
+        table.sort(names)
+        text(#names>0 and table.concat(names," · ") or "Overview · tap to read",.36,.211,14,.66,true,p.muted)
+        pill("Aliases",.845,.211,.25,false,self.aliases)
         -- Wrap by words and show full text on tap.
         local lines={""}
         for word in story:gmatch("%S+") do
@@ -116,7 +127,7 @@ return function(self,draw,marker,box,p)
         for j=1,math.min(#lines,3) do
             text(lines[j]..(j==3 and #lines>3 and "…" or ""),.5,.22+j*.039,16,.92)
         end
-        hit(.5,.28,.96,.17,function() self.read({text=story}) end)
+        hit(.5,.28,.96,.17,function() self.read({text=story..(#names>0 and ("\n\nAlso known as "..table.concat(names,", ")) or "")}) end)
         pill("Connections",.26,.405,.44,not self.arc,function() self.arc=false;self.page=1;refresh() end)
         pill("Story arc",.74,.405,.44,self.arc,function() self.arc=true;self.page=1;refresh() end)
         if self.arc then
@@ -130,7 +141,7 @@ return function(self,draw,marker,box,p)
                 end
             end
             if n.scan then append(n.scan,"X-Ray") end
-            append(n.history,n.aliases and not n.scan and "X-Ray" or "Passage")
+            append(n.history,n.fromScan and "X-Ray" or "Passage")
         end
     end
     local cols=n and 1 or self.cols
@@ -143,13 +154,20 @@ return function(self,draw,marker,box,p)
         local width=.94/cols
         local title=r[1]
         if not self.colour and not n then title=title.." · "..r[3] end
-        marker(r[3],x*w,(y-.034)*h,5,self.colour and p.markers[r[3]] or p.text)
-        text(title,x,y-.005,17,width,true)
-        text(r[2],x,y+.031,13,width,false,p.muted)
+        local bg=self.colour and p.tiles[r[3]] or p.background
+        if self.colour then box(x,y,width,.094,bg) end
+        marker(r[3],x*w,(y-.033)*h,math.max(5,math.floor(w*.008)),p.text)
+        text(title,x,y-.005,17,width-.022,true,p.text,bg)
+        text(r[2],x,y+.031,13,width-.022,false,self.colour and p.text or p.muted,bg)
         hit(x,y,width,.10,function()
             if r[4] then self.read({source=r[4].source,text=r[4].change and r[4].change.."\n\n"..r[4].text or r[4].text}) else self.arc=false;go(r[1]) end
         end)
     end
-    if #rows==0 then text("No matching entries",.5,.62,17,.9) end
+    if #rows==0 then
+        text("No matching entries",.5,.56,17,.9)
+        if not n and self.query and self.query~="" then
+            pill("Find in read pages",.5,.65,.68,true,function() self.recover(self.raw) end)
+        end
+    end
     self:pages(math.max(1,math.ceil(#rows/per)),pill,text,refresh)
 end

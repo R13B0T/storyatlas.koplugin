@@ -2,7 +2,13 @@
 
 A Kobo EPUB plugin for exploring people, places and changing relationships. Open **Tools → Story Atlas → Explore story so far**, select a name, then tap a linked name to move through the constellation. Tap the centre for the history and source passages. Squares mark places and circles mark people.
 
-## 0.4.0 test build
+## 0.4.1 test build
+
+The directory combines spelling variants in case, spacing and apostrophes. Dated aliases and explicit identity statements can merge entries. To correct other duplicates open the profile you want to keep, tap **Aliases**, enter the other visible names separated by commas and tap **Merge**. For a name containing a comma, enter that full name on its own. **Undo last** reverses the last manual merge in this book. A manual merge applies from your current reading position onwards. Search and dictionary lookup accept merged names.
+
+If a person is missing, search for their exact name with all categories enabled. With no results, tap **Find in read pages**. This checks completed text in the chosen range and saves a person and a passage reference in book settings. It cannot infer a biography or relationships. This search can take time on long books. Use only for people. No AI call is made.
+
+## Using X-Ray
 
 Open the EPUB with X-Ray enabled, then choose **Tools → Story Atlas → Explore story so far**. No second AI scan is required for compatible X-Ray scans. The plugin reads X-Ray’s loaded data in memory. It never edits that cache. Keep existing .atlas.json files in place for passage history and previously saved links.
 
@@ -43,11 +49,11 @@ Run the reveal tests from the repository root with lua tests/atlas.lua, lua test
 
 Choose **Explore recent pages**, **Explore this chapter** or **Explore story so far**. Use **People**, **Places** or **Terms** to narrow the list. Selecting a name still shows all its connections inside the chosen reading range. The large ring marks your selection. Tap another marker to follow its connection, or tap the centre to open its card.
 
-The map legend also filters connections. Tap **People** (circle), **Places** (square) or **Terms** (diamond) to toggle any combination. Counts refer to the selected entry’s connections in the current reading range. The centre stays in place while you filter. The overview fits up to 24 connections. Tap **+** to magnify up to 2.25× and see relationship labels. Drag the enlarged map to move around. Tap **−** to step back or **Fit** to recentre the overview. Larger casts use **Previous** and **Next** in groups of 24. **Profile** opens the selected entry’s reading-range history. Newly built atlases can include named groups, objects and concepts as terms. Older atlases keep their existing entries.
+The map legend also filters connections. Tap **People** (circle), **Places** (square) or **Terms** (diamond) to toggle any combination. Counts refer to the selected entry’s connections in the current reading range. The centre stays in place while you filter. The overview fits up to 14 labelled connections. Tap **+** to magnify up to 2.25× and see relationship labels. Drag the enlarged map to move around. Tap **−** to step back or **Fit** to recentre the overview. Larger casts use **Previous** and **Next** in groups of 14. **Profile** opens the selected entry’s reading-range history. Newly built atlases can include named groups, objects and concepts as terms. Older atlases keep their existing entries.
 
 Tap **Light mode** or **Dark mode** at the top right of the constellation to switch its appearance. The map starts in dark mode and remembers your choice across books. Switching keeps your current zoom, position and filters. Profiles and the directory share the map theme.
 
-The directory has a top row of People, Places and Terms toggles. Tap the column control to switch between list, two and three columns. Colour mode uses distinct coloured markers and omits written type labels. Both layout preferences are remembered.
+The directory has a top row of People, Places and Terms toggles. Tap the column control to switch between list, two and three columns. Colour mode uses amber, cyan and pink backgrounds and omits written type labels. Both layout preferences are remembered.
 
 In Floating Dictionary’s small selection menu settings, enable Story Atlas under Other plugins (free one of the five slots if needed). In an EPUB, select a complete name and tap Story Atlas to open the map centred on that entry, showing connections revealed before the current page.
 

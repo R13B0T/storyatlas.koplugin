@@ -13,7 +13,7 @@ local categories = {
     {kind="person", label="People"}, {kind="place", label="Places"}, {kind="term", label="Terms"},
 }
 
-local page_size = 24
+local page_size = 14
 local scales = {1, 1.5, 2.25}
 
 function Map:init()
@@ -23,6 +23,7 @@ function Map:init()
         self.ges_events[event] = {GestureRange:new{ges=gesture, range=self.dimen}}
     end
     self.theme = G_reader_settings:readSetting("storyatlas_map_theme") == "light" and "light" or "dark"
+    self.colour=G_reader_settings:isTrue("storyatlas_directory_colour")
     self.zoom = 1
     self.enabled = self.enabled or {person=true, place=true, term=true}
     if not self.browse then self:filterLinks() end
@@ -46,11 +47,13 @@ end
 local rgb = BB.ColorRGB32
 local palettes = {
     dark = {
+        tiles={person=rgb(118,68,4,255),place=rgb(0,76,100,255),term=rgb(111,26,80,255)},
         background=rgb(27,36,49,255), text=rgb(247,244,231,255),
         muted=rgb(204,218,223,255), line=rgb(133,152,168,255),
         markers={person=rgb(250,200,119,255), place=rgb(133,221,211,255), term=rgb(229,170,217,255)},
     },
     light = {
+        tiles={person=rgb(255,207,80,255),place=rgb(91,215,239,255),term=rgb(248,150,208,255)},
         background=rgb(250,248,241,255), text=rgb(34,43,55,255),
         muted=rgb(66,79,86,255), line=rgb(113,126,132,255),
         markers={person=rgb(150,86,13,255), place=rgb(16,107,105,255), term=rgb(134,60,121,255)},
@@ -73,6 +76,7 @@ function Map:paintTo(bb, x, y)
     local palette = palettes[self.theme]
     local sky, paper = palette.background, palette.text
     local outline, mist, colours = palette.line, palette.muted, palette.markers
+    if not self.colour then colours={person=paper,place=paper,term=paper} end
     local w, h = self.dimen.w, self.dimen.h
     local floor = math.floor
     local rect = bb.paintRectRGB32 or bb.paintRect
@@ -159,9 +163,12 @@ function Map:paintTo(bb, x, y)
             end
             local width = math.min(w*.29,room-18)
             local label_x = px+side*(width/2+13)
-            local details = scale>1 or count<=8
-            label(pt.name,label_x,py-(details and h*.012 or 0),details and 17 or 14,width,paper,true)
-            if details then label(self.nodes[self.name].links[pt.name],label_x,py+h*.015,12,width,mist) end
+            local fill=self.colour and palette.tiles[pt.kind] or sky
+            if self.colour then
+                rounded(bb,x+floor(label_x-width/2),y+floor(py-h*.031),floor(width),floor(h*.062),fill,8)
+            end
+            label(pt.name,label_x,py-h*.013,16,width-8,paper,true,fill)
+            label(self.nodes[self.name].links[pt.name],label_x,py+h*.014,13,width-8,paper,false,fill)
             local other = pt.name
             table.insert(self.targets,{left=math.min(px-12,label_x-width/2),right=math.max(px+12,label_x+width/2),
                 top=py-h*.024,bottom=py+h*.024,action=function() self.follow(other,self.enabled) end})
@@ -187,8 +194,8 @@ function Map:paintTo(bb, x, y)
         local top, height, width = floor(h*.128),floor(h*.06),floor(w*.305)
         local left = floor(px-width/2)
         local on = self.enabled[category.kind]
-        local bg = on and paper or sky
-        local fg = on and sky or mist
+        local bg = on and (self.colour and palette.tiles[category.kind] or paper) or sky
+        local fg = on and (self.colour and paper or sky) or mist
         if on then rect(bb,x+left,y+top,width,height,bg)
         else bb:paintBorder(x+left,y+top,width,height,1,outline,0) end
         marker(category.kind,left+width*.13,top+height/2,6,fg)

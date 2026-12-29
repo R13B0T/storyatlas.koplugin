@@ -9,6 +9,7 @@ local atlas = dofile(directory .. "atlas.lua")
 local Map = dofile(directory .. "constellation.lua")
 local util = require("util")
 
+local Identity=dofile(directory.."identity.lua")
 local Scan = dofile(directory .. "scan.lua")
 local browse = dofile(directory .. "browse.lua")
 local Plugin = WidgetContainer:extend{ name = "storyatlas", is_doc_only = true }
@@ -129,6 +130,70 @@ function Plugin:onDictButtonsReady(popup, rows)
     end}})
 end
 
+-- A missing name can be recovered from a completed passage. Do not borrow
+-- an undated biography or infer relationships from proximity.
+function Plugin:recover(raw)
+    local range=self.atlas_range
+    if not range or not range.boundary then return end
+    local needle=Identity.key(raw)
+    if #needle<2 or #needle>100 or not needle:find("%a") then return end
+    local pattern="%f[%w]"..needle:gsub("(%W)","%%%1").."%f[%W]"
+    local doc=self.ui.document
+    for page=range.first,range.last,10 do
+        local start=doc:getPageXPointer(page)
+        local finish=page+10>range.last and range.boundary or doc:getPageXPointer(page+10)
+        if start and finish then
+            local ok,s=pcall(doc.getTextFromXPointers,doc,start,finish,false)
+            if ok and type(s)=="string" then
+                local i,j=Identity.key(s):find(pattern)
+                if i then
+                    local display=raw:match("^%s*(.-)%s*$")
+                    local recovered=self.ui.doc_settings:readSetting("storyatlas_found") or {}
+                    recovered[display]={start=start,finish=finish}
+                    self.ui.doc_settings:saveSetting("storyatlas_found",recovered)
+                    return display
+                end
+            end
+        end
+    end
+end
+
+function Plugin:editAliases(screen)
+    local dialog
+    local primary=screen.name
+    local settings=self.ui.doc_settings
+    local groups=settings:readSetting("storyatlas_aliases") or {}
+    local function reload()
+        settings:saveSetting("storyatlas_aliases",groups)
+        UIManager:close(dialog);UIManager:close(screen)
+        self:open(self.atlas_range.include,screen.scope)
+    end
+    dialog=require("ui/widget/inputdialog"):new{
+        title="Merge into "..primary.." · separate names with commas",
+        buttons={{{text="Cancel",callback=function() UIManager:close(dialog) end},
+        {text="Undo last",callback=function()
+            if #groups>0 then table.remove(groups);reload() end
+        end},
+        {text="Merge",callback=function()
+            local group={primary}
+            local input=dialog:getInputText()
+            local delimiter=Identity.find(screen.nodes,input) and ".+" or "[^,]+"
+            for part in input:gmatch(delimiter) do
+                local name=Identity.find(screen.nodes,part)
+                if not name or screen.nodes[name].kind~=screen.nodes[primary].kind then
+                    return notice("No matching entry of the same type for "..part)
+                end
+                if name~=primary then group[#group+1]=name end
+            end
+            if #group<2 then return notice("Enter another visible name.") end
+            local last=self.atlas_range.last
+            if last<1 then return end
+            groups[#groups+1]={at=self.atlas_range.boundary,names=group}
+            reload()
+        end}}}}
+    UIManager:show(dialog);dialog:onShowKeyboard()
+end
+
 function Plugin:open(include, scope, selected)
     scope = scope or "Story so far"
     local doc = self.ui.document
@@ -169,6 +234,9 @@ function Plugin:open(include, scope, selected)
         return doc:compareXPointers(a,b)
     end, after)
     if not valid then return notice("Could not read the atlas entries.") end
+    local extraNodes={}
+    self.atlas_range={first=after and doc:getPageFromXPointer(after) or 1,last=include and page or page-1,
+        boundary=boundary,include=include}
     local xr=self.ui.xray
     if xr and type(xr.book_data)=="table" and boundary then
         local ok,extra=pcall(function()
@@ -177,16 +245,29 @@ function Plugin:open(include, scope, selected)
                 locations=xr.locations or xr.book_data.locations,terms=xr.terms or xr.book_data.terms}
             return Scan.read(book,doc:getToc(),doc:getPageCount(),include and page or page-1,first)
         end)
-        if ok then Scan.merge(nodes,extra) end
+        if ok then extraNodes=extra end
     end
-    if not next(nodes) then return notice("No dated entries in this range. Scan in X-Ray or build a separate atlas under Tools.") end
-    Scan.repair(nodes)
-    if selected and selected ~= "" then
-        local key = selected:match("^%s*(.-)%s*$"):lower()
-        for name in pairs(nodes) do
-            if name:lower() == key or (nodes[name].aliases and nodes[name].aliases[key]) then return self:map(nodes, name, scope) end
+    local settings=self.ui.doc_settings
+    local groups={}
+    if settings and boundary then
+        for _,g in ipairs(settings:readSetting("storyatlas_aliases") or {}) do
+            local cmp=doc:compareXPointers(g.at,boundary)
+            if cmp==0 or cmp==1 then groups[#groups+1]=g.names end
         end
-        return notice("No Story Atlas entry for this selection at your current reading position.")
+        for name,f in pairs(settings:readSetting("storyatlas_found") or {}) do
+            local cmp=doc:compareXPointers(f.finish,boundary)
+            if (cmp==0 or cmp==1) and (not after or doc:compareXPointers(after,f.start)==1 or after==f.start)
+                and not Identity.find(nodes,name) and not Identity.find(extraNodes,name) then
+                nodes[name]={kind="person",history={{source=f.start,text="Name found in the book. Tap Open passage to read the surrounding pages."}},links={}}
+            end
+        end
+    end
+    nodes=Identity.combine(nodes,extraNodes,groups)
+    Scan.repair(nodes)
+    if selected and selected~="" then
+        local name=Identity.find(nodes,selected)
+        if name then return self:map(nodes,name,scope) end
+        return notice("No entry yet. Search the directory and tap Find in read pages.")
     end
     self:directory(nodes, scope)
 end
@@ -197,6 +278,13 @@ function Plugin:directory(nodes,scope,name)
         scope=scope or "Story so far",browse=browse,page=1,
         cols=G_reader_settings:readSetting("storyatlas_layout") or 1,
         colour=G_reader_settings:isTrue("storyatlas_directory_colour"),
+        aliases=function() self:editAliases(screen) end,
+        recover=function(raw)
+            local found=self:recover(raw)
+            if not found then return notice("No exact match in completed pages.") end
+            UIManager:close(screen)
+            self:open(self.atlas_range.include,scope,found)
+        end,
         follow=function(other) self:map(nodes,other,scope) end,
         read=function(f)
             if not f.source then return notice(f.text) end

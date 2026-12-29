@@ -50,3 +50,32 @@ buttons[1][1].callback()
 assert(closed and uiShown.name=="Martin" and not uiShown.browse)
 paint()
 print("UI checks passed")
+local saved={}
+plugin.ui.doc_settings={readSetting=function(_,k)return saved[k] end,saveSetting=function(_,k,v)saved[k]=v end}
+plugin.ui.document.getPageXPointer=function(_,p)return p end
+plugin.ui.document.getTextFromXPointers=function(_,a,b) assert(b<=11);return "Pug met Martin." end
+plugin.atlas_range={first=1,last=10,boundary=11}
+assert(not plugin:recover("Pu"))
+assert(plugin:recover("Pug")=="Pug" and saved.storyatlas_found.Pug.finish==11)
+local cast={Brendan={kind="person",links={},history={}}}
+local labels={}
+package.loaded["ui/widget/textwidget"].new=function(cls,t)
+    labels[t.text]=true
+    return instantiate(cls,t)
+end
+for i=1,16 do
+    cast["Name"..i]={kind="person",links={},history={}}
+    cast.Brendan.links["Name"..i]="role"..i
+end
+G_reader_settings.isTrue=function()return true end
+plugin:map(cast,"Brendan")
+paint()
+assert(labels.role1 and labels.role10)
+tap(.625,.94)
+for i=1,16 do assert(labels["role"..i]) end
+plugin:directory(cast,"Story so far")
+paint()
+tap(.62,.211)
+tap(.62,.211)
+assert(uiShown.cols==3)
+print("large map, colour layout and recovery checks passed")
