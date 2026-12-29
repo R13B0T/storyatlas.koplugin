@@ -1,6 +1,5 @@
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local UIManager = require("ui/uimanager")
-local Menu = require("ui/widget/menu")
 local InfoMessage = require("ui/widget/infomessage")
 local ConfirmBox = require("ui/widget/confirmbox")
 local Event = require("ui/event")
@@ -10,6 +9,8 @@ local atlas = dofile(directory .. "atlas.lua")
 local Map = dofile(directory .. "constellation.lua")
 local util = require("util")
 
+local Scan = dofile(directory .. "scan.lua")
+local browse = dofile(directory .. "browse.lua")
 local Plugin = WidgetContainer:extend{ name = "storyatlas", is_doc_only = true }
 
 function Plugin:onDispatcherRegisterActions()
@@ -38,15 +39,6 @@ function Plugin:onOpenStoryAtlas()
     return true
 end
 
-local function menu(title, items)
-    local view = Menu:new{title = title, item_table = items}
-    view.onMenuSelect = function(_, item)
-        UIManager:close(view)
-        item.callback()
-    end
-    UIManager:show(view)
-end
-
 function Plugin:addToMainMenu(items)
     if not self.ui.document.file:lower():match("%.epub$") then return end
     items.storyatlas = {text = "Story Atlas", sorting_hint = "tools", sub_item_table = {
@@ -57,7 +49,7 @@ function Plugin:addToMainMenu(items)
                 notice("Install and enable ultimatejimmy/xray.koplugin, then restart KOReader.")
             end}}
         end},
-        {text = "Build or resume with X-Ray", callback = function() self:confirmBuild() end},
+        {text = "Build separate atlas using X-Ray AI", callback = function() self:confirmBuild() end},
         {text = "Review relationships so far", callback = function() self:confirmBuild(true) end},
         {text = "Explore story so far", callback = function() self:open(false) end},
         {text = "Explore recent pages", callback = function() self:open(false, "Recent pages") end},
@@ -110,30 +102,15 @@ end
 function Plugin:map(nodes, name, scope, enabled)
     local map = Map:new{nodes=nodes, name=name, enabled=enabled, scope=scope or "Story so far",
         follow=function(other, filters) self:map(nodes,other,scope,filters) end,
-        details=function() self:card(nodes,name) end}
+        details=function() self:card(nodes,name,scope) end}
     UIManager:show(map)
     UIManager:nextTick(function()
         if UIManager:getTopmostVisibleWidget()==map then UIManager:setDirty(map,"full",map.dimen) end
     end)
 end
 
-function Plugin:card(nodes, name)
-    local node = nodes[name]
-    local rows = {}
-    for other, relation in pairs(node.links) do
-        local next_name = other
-        table.insert(rows, {text = relation .. " → " .. other,
-            callback = function() self:card(nodes, next_name) end})
-    end
-    table.sort(rows, function(a,b) return a.text < b.text end)
-    for i = #node.history, 1, -1 do
-        local fact = node.history[i]
-        table.insert(rows, {text = fact.text, callback = function()
-            UIManager:show(ConfirmBox:new{text = fact.text, ok_text = "Open passage",
-                ok_callback = function() self.ui:handleEvent(Event:new("GotoXPointer", fact.source)) end})
-        end})
-    end
-    menu(name .. " · " .. node.kind, rows)
+function Plugin:card(nodes,name,scope)
+    self:directory(nodes,scope,name)
 end
 
 -- Floating Dictionary discovers external actions by firing DictButtonsReady,
@@ -141,9 +118,13 @@ end
 function Plugin:onDictButtonsReady(popup, rows)
     if not self.ui.document.file:lower():match("%.epub$") then return end
     table.insert(rows, {{id="storyatlas_lookup", text="Story Atlas", callback=function()
-        local word = popup.word or popup.lookupword
+        local selected=self.ui.highlight and self.ui.highlight.selected_text
+        local word=type(selected)=="table" and selected.text or popup.word or popup.lookupword
+        if type(popup.onClose)=="function" then popup:onClose() end
         UIManager:nextTick(function()
-            if not self.closed then self:open(false, "Story so far", word) end
+            UIManager:nextTick(function()
+                if not self.closed then self:open(false, "Story so far", word) end
+            end)
         end)
     end}})
 end
@@ -152,15 +133,18 @@ function Plugin:open(include, scope, selected)
     scope = scope or "Story so far"
     local doc = self.ui.document
     local stream = io.open(doc.file .. ".atlas.json", "rb")
-    if not stream then return notice("Prepare this book, run the desktop builder and copy the atlas beside the EPUB.") end
-    local bytes = stream:read("*a")
-    stream:close()
-    local ok, data = pcall(json.decode, bytes)
-    if not ok or type(data) ~= "table" or data.version ~= 1 or type(data.sections) ~= "table" then
-        return notice("Could not read this atlas. Rebuild it from this edition.")
-    end
-    if not data.edition or data.edition ~= util.partialMD5(doc.file) then
-        return notice("This atlas belongs to a different EPUB. Prepare this edition again.")
+    local data={sections={}}
+    if stream then
+        local bytes = stream:read("*a")
+        stream:close()
+        local ok
+        ok, data = pcall(json.decode, bytes)
+        if not ok or type(data) ~= "table" or data.version ~= 1 or type(data.sections) ~= "table" then
+            return notice("Could not read this atlas. Rebuild it from this edition.")
+        end
+        if not data.edition or data.edition ~= util.partialMD5(doc.file) then
+            return notice("This atlas belongs to a different EPUB. Prepare this edition again.")
+        end
     end
     local page = self.ui:getCurrentPage()
     local boundary = doc:getPageXPointer(page)
@@ -173,7 +157,7 @@ function Plugin:open(include, scope, selected)
         after = doc:getPageXPointer(math.max(1, page - 5))
     elseif scope == "This chapter" then
         local toc = self.ui.toc
-        local index = boundary and toc and toc:getTocIndexByPage(boundary)
+        local index = boundary and toc and toc:getTocIndexByPage(page)
         local entry = index and toc.toc[index]
         if not entry or not entry.xpointer then
             return notice("No chapter heading was found at this position. Try Recent pages.")
@@ -185,109 +169,43 @@ function Plugin:open(include, scope, selected)
         return doc:compareXPointers(a,b)
     end, after)
     if not valid then return notice("Could not read the atlas entries.") end
-    if not next(nodes) then return notice("No entries revealed in this reading range.") end
+    local xr=self.ui.xray
+    if xr and type(xr.book_data)=="table" and boundary then
+        local ok,extra=pcall(function()
+            local first=after and doc:getPageFromXPointer(after) or 1
+            local book={characters=xr.characters or xr.book_data.characters,
+                locations=xr.locations or xr.book_data.locations,terms=xr.terms or xr.book_data.terms}
+            return Scan.read(book,doc:getToc(),doc:getPageCount(),include and page or page-1,first)
+        end)
+        if ok then Scan.merge(nodes,extra) end
+    end
+    if not next(nodes) then return notice("No dated entries in this range. Scan in X-Ray or build a separate atlas under Tools.") end
+    Scan.repair(nodes)
     if selected and selected ~= "" then
         local key = selected:match("^%s*(.-)%s*$"):lower()
         for name in pairs(nodes) do
-            if name:lower() == key then return self:map(nodes, name, scope) end
+            if name:lower() == key or (nodes[name].aliases and nodes[name].aliases[key]) then return self:map(nodes, name, scope) end
         end
         return notice("No Story Atlas entry for this selection at your current reading position.")
     end
     self:directory(nodes, scope)
 end
 
-function Plugin:directory(nodes, scope, active, page)
-    local Dialog = require("ui/widget/buttondialog")
-    local screen = require("device").screen
-    local BB = require("ffi/blitbuffer")
-    local kinds = {{"person","People"}, {"place","Places"}, {"term","Terms"}}
-    local tint = {person=BB.ColorRGB32(251,224,166,255),place=BB.ColorRGB32(173,226,219,255),
-        term=BB.ColorRGB32(238,199,227,255)}
-    active = active or {person=true,place=true,term=true}
-    local cols = G_reader_settings:readSetting("storyatlas_columns")==3 and 3 or 2
-    local colour = G_reader_settings:isTrue("storyatlas_directory_colour")
-    local width,height = screen:getWidth(),screen:getHeight()
-    local row_height = math.max(screen:scaleBySize(40),math.floor(height*.068))
-    local capacity = math.max(1,math.floor(height*.55/row_height))*cols
-    local names = {}
-    for name,node in pairs(nodes) do
-        if active[node.kind] then table.insert(names,name) end
-    end
-    table.sort(names)
-    local pages = math.max(1,math.ceil(#names/capacity))
-    page = math.min(page or 1,pages)
-    local view
-    local function redraw(next_page)
-        UIManager:close(view)
-        self:directory(nodes,scope,active,next_page)
-    end
-    local buttons={{}}
-    for _,pair in ipairs(kinds) do
-        local k,title=pair[1],pair[2]
-        table.insert(buttons[1],{text=(active[k] and "✓ " or "")..title,
-            background=colour and active[k] and tint[k] or nil,callback=function()
-                active[k]=not active[k]; redraw(1)
+function Plugin:directory(nodes,scope,name)
+    local screen
+    screen=Map:new{nodes=nodes,name=name,mode=name and "profile" or "directory",
+        scope=scope or "Story so far",browse=browse,page=1,
+        cols=G_reader_settings:readSetting("storyatlas_layout") or 1,
+        colour=G_reader_settings:isTrue("storyatlas_directory_colour"),
+        follow=function(other) self:map(nodes,other,scope) end,
+        read=function(f)
+            if not f.source then return notice(f.text) end
+            UIManager:show(ConfirmBox:new{text=f.text,ok_text="Open passage",ok_callback=function()
+                UIManager:close(screen)
+                self.ui:handleEvent(Event:new("GotoXPointer",f.source))
             end})
-    end
-    table.insert(buttons,{
-        {text=cols.." columns",callback=function()
-            G_reader_settings:saveSetting("storyatlas_columns",cols==2 and 3 or 2); redraw(1)
-        end},
-        {text=colour and "Colour on" or "Colour off",callback=function()
-            G_reader_settings:saveSetting("storyatlas_directory_colour",not colour); redraw(page)
-        end},
-    })
-    for first=(page-1)*capacity+1,math.min(page*capacity,#names),cols do
-        local row={}
-        for j=0,cols-1 do
-            local name=names[first+j]
-            if name then
-                local k=nodes[name].kind
-                row[#row+1]={text=colour and name or name.." · "..k,height=row_height,align="left",font_bold=false,
-                    background=colour and tint[k] or nil,callback=function()
-                        UIManager:close(view); self:map(nodes,name,scope)
-                    end}
-            else row[#row+1]={text="",enabled=false,height=row_height} end
-        end
-        buttons[#buttons+1]=row
-    end
-    if #names==0 then buttons[#buttons+1]={{text="No matching entries",enabled=false}} end
-    buttons[#buttons+1]={
-        {text="‹",enabled=page>1,callback=function() redraw(page-1) end},
-        {text=page.." / "..pages,enabled=false},
-        {text="›",enabled=page<pages,callback=function() redraw(page+1) end},
-        {text="Close",callback=function() UIManager:close(view) end},
-    }
-    for _,row in ipairs(buttons) do
-        for _,entry in ipairs(row) do entry.no_vertical_sep=true end
-    end
-    view=Dialog:new{title=scope.."   ·   "..#names.." entries",buttons=buttons,width=width}
-    view.movable[1].radius=0
-    local gap=math.max(3,screen:scaleBySize(4))
-    local radius=screen:scaleBySize(9)
-    local function paintTile(frame,bb,x,y)
-        local size=frame:getSize()
-        local fill=frame.background or BB.COLOR_WHITE
-        local paint=BB.isColor8(fill) and bb.paintRoundedRect or bb.paintRoundedRectRGB32
-        paint(bb,x+gap,y+gap,size.w-2*gap,size.h-2*gap,fill,radius)
-        bb:paintBorder(x+gap,y+gap,size.w-2*gap,size.h-2*gap,1,BB.COLOR_GRAY,radius,true)
-        local background=frame.background
-        frame.background=nil
-        frame.originalPaint(frame,bb,x,y)
-        frame.background=background
-    end
-    for _,line in ipairs(view.buttontable.buttons_layout) do
-        for _,button in pairs(line) do
-            if button.frame and button.text~="" then
-                button.frame.originalPaint=button.frame.paintTo
-                button.frame.paintTo=paintTile
-            end
-        end
-    end
-    for _,element in ipairs(view.buttontable.container) do
-        if rawequal(element.background, BB.COLOR_GRAY) then element.background=BB.COLOR_WHITE end
-    end
-    UIManager:show(view)
+        end}
+    UIManager:show(screen)
 end
 
 local function validString(s)
@@ -378,6 +296,7 @@ function Plugin:startBuild(helper,review)
 Return JSON {"facts":[]} recording character, place or named story-term developments (groups, objects or concepts). Each entry requires
 name, kind ("person", "place" or "term"), note (short supported summary), evidence (exact quote).
 Check every pair mentioned, including dialogue, recollections, and how long two people have known each other.
+Relation describes the TARGET relative to name, e.g. name=child, target=parent, relation=father, inverse=son. Use single role labels.
 For each supported relationship emit a separate fact with target, target_kind, relation and inverse. Knowing someone since infancy does not establish kinship or friendship.
 Use preceding context only to resolve unambiguous pronouns. Evidence must quote the current passage.
 Do not create a link merely because two names appear together.

@@ -1,6 +1,14 @@
 # Story Atlas for KOReader
 
-An early Kobo EPUB plugin for exploring people, places and changing relationships. Open **Tools → Story Atlas → Explore story so far**, select a name, then tap a linked name to move through the constellation. Tap the centre for the history and source passages. Squares mark places and circles mark people.
+A Kobo EPUB plugin for exploring people, places and changing relationships. Open **Tools → Story Atlas → Explore story so far**, select a name, then tap a linked name to move through the constellation. Tap the centre for the history and source passages. Squares mark places and circles mark people.
+
+## 0.4.0 test build
+
+Open the EPUB with X-Ray enabled, then choose **Tools → Story Atlas → Explore story so far**. No second AI scan is required for compatible X-Ray scans. The plugin reads X-Ray’s loaded data in memory. It never edits that cache. Keep existing .atlas.json files in place for passage history and previously saved links.
+
+Only dated snapshots, aliases and links within the reading range are used. Chapter-only data waits until the chapter ends. Undated links and mutable whole-book biographies are skipped. Some older scans may show only a name or no entries. An inaccurate upstream snapshot can still give an inaccurate summary. Use **Build separate atlas using X-Ray AI** only if you want an additional paid scan.
+
+Tap a directory entry for its overview, connections and story arc. Tap the overview for full text. Family shows immediate relatives by generation, two per generation per page. Tap a relative to centre their family. X-Ray page labels are estimated from chapter positions. The original passage jump is available for local atlas notes.
 
 ## Install
 
@@ -10,7 +18,7 @@ Download the repository ZIP from GitHub, extract it, and rename the folder conta
 
 1. Install and enable [ultimatejimmy’s X-Ray plugin](https://github.com/ultimatejimmy/xray.koplugin).
 2. In Story Atlas choose **Link AI from phone or computer**. This opens X-Ray’s own provider menu. Choose **Set Key from Phone / PC** and follow its QR setup on your phone. If you already configured X-Ray, skip this step.
-3. Choose **Build or resume with X-Ray**. The book text goes to the primary or fallback AI provider configured in X-Ray. API charges may apply. Each request can briefly hold up the reader.
+3. Choose **Build separate atlas using X-Ray AI**. The book text goes to the primary or fallback AI provider configured in X-Ray. API charges may apply. Each request can briefly hold up the reader.
 4. Keep the book open while it builds. Closing it pauses after the current request. A checkpoint is saved beside the EPUB after each successful section. Reopen the menu to resume. Browsing the saved atlas works offline.
 
 The integration calls the installed plugin’s provider menu and request helper. X-Ray handles its own setup service and credentials. These are upstream Lua interfaces and could change with X-Ray updates.
@@ -29,17 +37,17 @@ Facts unlock at the end of their source section. The default cut-off is the star
 
 ## Development
 
-Run the reveal tests from the repository root with lua tests/atlas.lua. Test on a spare copy of a short EPUB before starting a long book. Physical Kobo testing and a live provider run are pending. Recent pages shows sections revealed during the last five completed pages. This chapter uses the current EPUB contents heading. Both filter by the end of each saved section, including when a section straddles the start of the range.
+Run the reveal tests from the repository root with lua tests/atlas.lua, lua tests/scan.lua and lua tests/ui.lua. Test on a spare copy of a short EPUB before starting a long book. Physical Kobo testing and a live provider run are pending. Recent pages shows sections revealed during the last five completed pages. This chapter uses the current EPUB contents heading. Both filter by the end of each saved section, including when a section straddles the start of the range.
 
 ## Explore the map
 
-Choose **Explore recent pages**, **Explore this chapter** or **Explore story so far**. Use **People only** or **Places only** to narrow the list. Selecting a name still shows all its connections inside the chosen reading range. The large ring marks your selection. Tap another marker to follow its connection, or tap the centre to open its card.
+Choose **Explore recent pages**, **Explore this chapter** or **Explore story so far**. Use **People**, **Places** or **Terms** to narrow the list. Selecting a name still shows all its connections inside the chosen reading range. The large ring marks your selection. Tap another marker to follow its connection, or tap the centre to open its card.
 
-The map legend also filters connections. Tap **People** (circle), **Places** (square) or **Terms** (diamond) to toggle any combination. Counts refer to the selected entry’s connections in the current reading range. The centre stays in place while you filter. The overview fits up to 24 connections. Tap **+** to magnify up to 2.25× and see relationship labels. Drag the enlarged map to move around. Tap **−** to step back or **Fit** to recentre the overview. Larger casts use **Previous** and **Next** in groups of 24. **Card** opens the selected entry’s reading-range history. Newly built atlases can include named groups, objects and concepts as terms. Older atlases keep their existing entries.
+The map legend also filters connections. Tap **People** (circle), **Places** (square) or **Terms** (diamond) to toggle any combination. Counts refer to the selected entry’s connections in the current reading range. The centre stays in place while you filter. The overview fits up to 24 connections. Tap **+** to magnify up to 2.25× and see relationship labels. Drag the enlarged map to move around. Tap **−** to step back or **Fit** to recentre the overview. Larger casts use **Previous** and **Next** in groups of 24. **Profile** opens the selected entry’s reading-range history. Newly built atlases can include named groups, objects and concepts as terms. Older atlases keep their existing entries.
 
-Tap **Light mode** or **Dark mode** at the top right of the constellation to switch its appearance. The map starts in dark mode and remembers your choice across books. Switching keeps your current zoom, position and filters. Reader menus and cards use KOReader’s own appearance.
+Tap **Light mode** or **Dark mode** at the top right of the constellation to switch its appearance. The map starts in dark mode and remembers your choice across books. Switching keeps your current zoom, position and filters. Profiles and the directory share the map theme.
 
-The directory has a top row of People, Places and Terms toggles. Tap the column control to switch between two and three columns. Colour mode uses amber, teal and pink backgrounds keyed to the three buttons and omits written type labels. Both layout preferences are remembered.
+The directory has a top row of People, Places and Terms toggles. Tap the column control to switch between list, two and three columns. Colour mode uses distinct coloured markers and omits written type labels. Both layout preferences are remembered.
 
 In Floating Dictionary’s small selection menu settings, enable Story Atlas under Other plugins (free one of the five slots if needed). In an EPUB, select a complete name and tap Story Atlas to open the map centred on that entry, showing connections revealed before the current page.
 

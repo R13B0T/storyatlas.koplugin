@@ -10,7 +10,7 @@ function Atlas.visible(sections, boundary, compare, after)
             for _, fact in ipairs(section.facts) do
                 local node = nodes[fact.name] or { kind = fact.kind, history = {}, links = {} }
                 nodes[fact.name] = node
-                table.insert(node.history, { text = fact.note, source = section.start })
+                table.insert(node.history, { text = fact.note, evidence = fact.evidence, source = section.start })
                 if fact.target and fact.target ~= "" then
                     local other = nodes[fact.target] or { kind = fact.target_kind, history = {}, links = {} }
                     nodes[fact.target] = other

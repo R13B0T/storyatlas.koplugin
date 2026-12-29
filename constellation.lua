@@ -25,7 +25,7 @@ function Map:init()
     self.theme = G_reader_settings:readSetting("storyatlas_map_theme") == "light" and "light" or "dark"
     self.zoom = 1
     self.enabled = self.enabled or {person=true, place=true, term=true}
-    self:filterLinks()
+    if not self.browse then self:filterLinks() end
 end
 
 function Map:filterLinks()
@@ -56,6 +56,18 @@ local palettes = {
         markers={person=rgb(150,86,13,255), place=rgb(16,107,105,255), term=rgb(134,60,121,255)},
     },
 }
+
+function Map:pages(count,pill,text,refresh)
+    local function move(d)
+        self.page=math.max(1,math.min(count,self.page+d))
+        refresh()
+    end
+    if count>1 then
+        pill("Previous",.19,.942,.3,false,function() move(-1) end)
+        pill("Next",.81,.942,.3,false,function() move(1) end)
+    end
+    text(self.page.." / "..count,.5,.942,15,.28)
+end
 
 function Map:paintTo(bb, x, y)
     local palette = palettes[self.theme]
@@ -91,6 +103,23 @@ function Map:paintTo(bb, x, y)
             bb:paintCircle(px,py,r,colour)
         end
     end
+    if self.browse then
+        local function box(px,py,pw,ph,bg)
+            local l,t,ww,hh=x+floor((px-pw/2)*w),y+floor((py-ph/2)*h),floor(pw*w),floor(ph*h)
+            local r=floor(hh*.32)
+            rounded(bb,l,t,ww,hh,bg,r)
+            bb:paintBorder(l,t,ww,hh,1,outline,r)
+        end
+        self.branch=function(_,a,b,c,d,col)
+            local mid=floor((a+c)*w/2)
+            rect(bb,x+floor(math.min(a,(a+c)/2)*w),y+floor(b*h),floor(math.abs(c-a)*w/2)+2,2,col)
+            if b~=d then rect(bb,x+mid,y+floor(math.min(b,d)*h),2,floor(math.abs(b-d)*h)+2,col) end
+            rect(bb,x+floor(math.min(c,(a+c)/2)*w),y+floor(d*h),floor(math.abs(c-a)*w/2)+2,2,col)
+        end
+        self:browse(label,marker,box,palette)
+        self.branch=nil
+        return
+    end
     local count = math.min(page_size,#self.names-self.offset)
     local scale = scales[self.zoom]
     local mid_y = floor(h*.506)
@@ -101,8 +130,8 @@ function Map:paintTo(bb, x, y)
         local rows = floor((count+(side==-1 and 1 or 0))/2)
         local row = math.ceil(i/2)
         local v = rows==1 and 0 or (2*row-rows-1)/(rows-1)
-        local px = floor(centre_x+side*w*scale*(.28-.10*v*v))
-        local py = floor(centre_y+v*h*.265*scale)
+        local px = floor(centre_x+side*w*scale*(.23-.07*v*v))
+        local py = floor(centre_y+v*h*.25*scale)
         local name = self.names[self.offset+i]
         local kind = self.nodes[name].kind
         points[i] = {x=px,y=py,side=side,name=name,kind=kind}
@@ -185,12 +214,18 @@ function Map:paintTo(bb, x, y)
     label("Previous",w*.375,h*.94,16,w*.24,self.offset>0 and paper or outline)
     label("Next",w*.625,h*.94,16,w*.24,self.offset+page_size<total and paper or outline)
     end
-    label("Card",w*.875,h*.94,16,w*.24,paper,true)
+    label("Profile",w*.875,h*.94,16,w*.24,paper,true)
 end
 
 function Map:onTapMap(_, ges)
     local x,y = ges.pos.x,ges.pos.y
     local w,h = self.dimen.w,self.dimen.h
+    if self.browse then
+        for _,t in ipairs(self.targets or {}) do
+            if x>=t.left and x<=t.right and y>=t.top and y<=t.bottom then t.action();break end
+        end
+        return true
+    end
     if x>=w*.75 and y>=h*.012 and y<h*.08 then
         self.theme = self.theme=="light" and "dark" or "light"
         G_reader_settings:saveSetting("storyatlas_map_theme", self.theme)
